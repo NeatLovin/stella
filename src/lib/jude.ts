@@ -71,45 +71,51 @@ const ellipse = (cx: number, cy: number, rx: number, ry: number, rot = 0) => {
 }
 
 let shapes: ReturnType<typeof buildShapes> | null = null
-/** Version Noël (calendrier de l'Avent) : Jude en renne, avec ses bois et son nez rouge */
+/** Version Noël (décembre) : Jude porte un bonnet de Noël */
 let festive = false
 export const setJudeFestive = (on: boolean) => {
   festive = on
 }
+export const isJudeFestive = () => festive
 
-function antlers(ctx: CanvasRenderingContext2D) {
-  ctx.strokeStyle = '#7a4f2a'
-  ctx.lineWidth = 6
+/** Bonnet de Noël posé entre les oreilles, la pointe retombe sur le côté droit */
+function santaHat(ctx: CanvasRenderingContext2D) {
+  ctx.fillStyle = '#d6283f'
+  ctx.beginPath()
+  ctx.moveTo(72, 44)
+  ctx.bezierCurveTo(72, 22, 90, 6, 110, 6)
+  ctx.bezierCurveTo(128, 6, 142, 14, 150, 26)
+  ctx.bezierCurveTo(140, 20, 128, 20, 122, 24)
+  ctx.bezierCurveTo(125, 30, 127, 37, 128, 44)
+  ctx.closePath()
+  ctx.fill()
+  // Ombre dans le pli
+  ctx.fillStyle = 'rgba(0,0,0,.18)'
+  ctx.beginPath()
+  ctx.moveTo(110, 8)
+  ctx.bezierCurveTo(126, 8, 138, 14, 146, 22)
+  ctx.bezierCurveTo(136, 18, 126, 18, 120, 22)
+  ctx.bezierCurveTo(118, 16, 114, 11, 110, 8)
+  ctx.closePath()
+  ctx.fill()
+  // Bordure blanche, qui épouse le haut de la tête
+  ctx.strokeStyle = '#f7f3ee'
+  ctx.lineWidth = 11
   ctx.lineCap = 'round'
-  ctx.lineJoin = 'round'
-  for (const side of [-1, 1]) {
-    const bx = 100 + side * 20
-    ctx.beginPath()
-    ctx.moveTo(bx, 38)
-    ctx.quadraticCurveTo(bx + side * 6, 18, bx + side * 22, 2)
-    ctx.moveTo(bx + side * 5, 22)
-    ctx.lineTo(bx + side * -6, 6)
-    ctx.moveTo(bx + side * 13, 12)
-    ctx.lineTo(bx + side * 28, 14)
-    ctx.stroke()
-  }
-}
-
-function rudolphNose(ctx: CanvasRenderingContext2D) {
-  const glow = ctx.createRadialGradient(100, 86, 2, 100, 86, 20)
-  glow.addColorStop(0, 'rgba(255,70,90,.55)')
-  glow.addColorStop(1, 'rgba(255,70,90,0)')
-  ctx.fillStyle = glow
   ctx.beginPath()
-  ctx.arc(100, 86, 20, 0, Math.PI * 2)
-  ctx.fill()
-  ctx.fillStyle = '#e1263f'
+  ctx.moveTo(70, 44)
+  ctx.quadraticCurveTo(100, 32, 130, 44)
+  ctx.stroke()
+  ctx.strokeStyle = 'rgba(0,0,0,.08)'
+  ctx.lineWidth = 3
   ctx.beginPath()
-  ctx.arc(100, 86, 8.5, 0, Math.PI * 2)
-  ctx.fill()
-  ctx.fillStyle = 'rgba(255,255,255,.7)'
+  ctx.moveTo(72, 48)
+  ctx.quadraticCurveTo(100, 37, 128, 48)
+  ctx.stroke()
+  // Pompon
+  ctx.fillStyle = '#f7f3ee'
   ctx.beginPath()
-  ctx.arc(97, 83, 2.4, 0, Math.PI * 2)
+  ctx.arc(151, 26, 7, 0, Math.PI * 2)
   ctx.fill()
 }
 
@@ -371,7 +377,6 @@ function drawPart(ctx: CanvasRenderingContext2D, part: PartId, damage: number) {
     return
   }
   // Tête
-  if (festive) antlers(ctx)
   ctx.fillStyle = C.fur
   ctx.fill(s.head)
   ctx.fillStyle = C.furLight
@@ -420,7 +425,7 @@ function drawPart(ctx: CanvasRenderingContext2D, part: PartId, damage: number) {
     ctx.fill()
     eye(121, 108)
   } else eye(118, 68)
-  if (festive) rudolphNose(ctx)
+  if (festive) santaHat(ctx)
 }
 
 /** Rembourrage qui sort là où un morceau a été arraché. */
@@ -553,6 +558,16 @@ export function drawRemains(ctx: CanvasRenderingContext2D, holes: Hole[] = []) {
   rag(70, 240, -0.2, 22)
   rag(132, 242, 0.25, 18)
   rag(104, 228, 0.05, 14)
+  // Le bonnet, tombé dans la neige
+  if (festive) {
+    ctx.save()
+    ctx.translate(150, 232)
+    ctx.rotate(0.35)
+    ctx.scale(0.55, 0.55)
+    ctx.translate(-110, -30)
+    santaHat(ctx)
+    ctx.restore()
+  }
   // Fourrure arrachée
   ctx.fillStyle = C.fur
   for (const [x, y, r] of [

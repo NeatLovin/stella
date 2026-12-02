@@ -1,4 +1,4 @@
-import { setJudeFestive } from '../lib/jude'
+import { isJudeFestive, setJudeFestive } from '../lib/jude'
 import { AnimatePresence, motion } from 'motion/react'
 import { useEffect, useRef, useState, type PointerEvent } from 'react'
 import { createPortal } from 'react-dom'
@@ -27,7 +27,7 @@ function writeJude(save: JudeSave) {
 const precision = (s: JudeSave) => (s.shots ? Math.round((s.hits / s.shots) * 100) : 100)
 
 /** Petit Jude dans son état actuel (menu des jeux). */
-export function JudeThumb({ className = '' }: { className?: string }) {
+export function JudeThumb({ className = '', festive = false }: { className?: string; festive?: boolean }) {
   const ref = useRef<HTMLCanvasElement>(null)
   useEffect(() => {
     const canvas = ref.current!
@@ -42,11 +42,15 @@ export function JudeThumb({ className = '' }: { className?: string }) {
       const s = Math.min(w / 200, h / 262)
       ctx.setTransform(dpr * s, 0, 0, dpr * s, ((w - 200 * s) / 2) * dpr, 0)
       const save = readJude()
+      // Bonnet le temps du dessin, sans toucher au mode d'une partie en cours
+      const was = isJudeFestive()
+      setJudeFestive(festive)
       drawJude(ctx, save.holes, save.holes.length)
+      setJudeFestive(was)
     }
     draw()
     void document.fonts?.ready.then(draw)
-  }, [])
+  }, [festive])
   return <canvas ref={ref} aria-hidden className={className} />
 }
 

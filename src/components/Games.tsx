@@ -4,6 +4,7 @@ import { DenyLogo } from './DenyLogo'
 import { DenyRun, readBest } from './DenyRun'
 import { JudeShoot, JudeThumb, readJude } from './JudeShoot'
 import { STAGES } from '../lib/jude'
+import { useFestive } from '../hooks/useFestive'
 
 const MEDAL =
   'relative flex shrink-0 items-center justify-center overflow-hidden rounded-full border border-glow/30 bg-[radial-gradient(circle_at_50%_40%,#18225a,#0e1640_70%)] shadow-[0_0_28px_rgba(46,91,255,.25)]'
@@ -20,6 +21,7 @@ export function Games() {
   const [menu, setMenu] = useState(false)
   const [game, setGame] = useState<'deny' | 'jude' | null>(null)
   const [version, setVersion] = useState(0) // redessine les vignettes après une partie
+  const festive = useFestive() // bonnets de Noël en décembre
 
   const play = (g: 'deny' | 'jude') => {
     setMenu(false)
@@ -39,10 +41,10 @@ export function Games() {
       >
         <span className="flex -space-x-5 transition-transform duration-300 group-hover:-translate-y-0.5 group-hover:[&>*:first-child]:-rotate-6 [&>*]:transition-transform [&>*]:duration-300 group-hover:[&>*:last-child]:rotate-6">
           <span className={`${MEDAL} z-10 h-16 w-16`}>
-            <DenyLogo className="h-12" />
+            <DenyLogo className="h-12" festive={festive} />
           </span>
           <span className={`${MEDAL} h-16 w-16`}>
-            <JudeThumb key={version} className="h-12 w-12" />
+            <JudeThumb key={version} className="h-12 w-12" festive={festive} />
           </span>
         </span>
         <span>
@@ -59,16 +61,16 @@ export function Games() {
             subtitle={readBest() > 0 ? `Record : ${readBest()}` : 'Saute par-dessus les cactus'}
             onClick={() => play('deny')}
           >
-            <DenyLogo className="h-11" />
+            <DenyLogo className="h-11" festive={festive} />
           </GameRow>
           <GameRow title="Jude" subtitle={judeStatus()} onClick={() => play('jude')}>
-            <JudeThumb className="h-11 w-11" />
+            <JudeThumb className="h-11 w-11" festive={festive} />
           </GameRow>
         </div>
       </BottomSheet>
 
-      <DenyRun open={game === 'deny'} onClose={close} />
-      <JudeShoot open={game === 'jude'} onClose={close} />
+      <DenyRun open={game === 'deny'} onClose={close} festive={festive} />
+      <JudeShoot open={game === 'jude'} onClose={close} festive={festive} />
     </>
   )
 }

@@ -23,7 +23,7 @@ export const FUR = {
 
 export type Pose = 'stand' | 'run' | 'jump' | 'hurt'
 
-/** Version Noël (calendrier de l'Avent) : bonnet rouge, et neige dans le jeu */
+/** Version Noël (décembre) : bonnet rouge, et neige dans le jeu */
 let festive = false
 export const setDenyFestive = (on: boolean) => {
   festive = on
