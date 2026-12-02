@@ -5,10 +5,10 @@ import { createPortal } from 'react-dom'
 import { todayISO } from '../lib/dates'
 
 // Pop-up « pub » qui rappelle de boire de l'eau.
-// Apparaît quelques secondes après l'arrivée sur le site, puis 4 h après « j’ai bu », ou 2 h si elle repousse.
+// Apparaît 2 minutes après l'arrivée sur le site, puis 4 h après « j’ai bu », ou 2 h si elle repousse.
 // L'état est propre à chaque téléphone (localStorage), c'est voulu.
 
-const FIRST_DELAY = 5_000
+const FIRST_DELAY = 2 * 60 * 1000
 const AFTER_DRINK = 4 * 60 * 60 * 1000
 const AFTER_SNOOZE = 2 * 60 * 60 * 1000
 const KEY_NEXT = 'stella.water.next'
@@ -57,8 +57,12 @@ export function WaterReminder({ sponsor }: { sponsor: string }) {
         setOpen(true)
       }
     }
-    const first = setTimeout(check, FIRST_DELAY)
-    const every = setInterval(check, 60_000)
+    // Les vérifications régulières ne commencent qu'après le premier délai
+    let every: ReturnType<typeof setInterval> | undefined
+    const first = setTimeout(() => {
+      check()
+      every = setInterval(check, 60_000)
+    }, FIRST_DELAY)
     return () => {
       clearTimeout(first)
       clearInterval(every)
