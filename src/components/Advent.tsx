@@ -18,6 +18,7 @@ import {
   treeLines,
   writeOpened,
   type AdventDay,
+  type AdventKind,
   type AdventState,
 } from '../lib/advent'
 import { api } from '../lib/api'
@@ -131,6 +132,7 @@ export function AdventCalendar({ open, onClose }: { open: boolean; onClose: () =
   const [selected, setSelected] = useState<AdventDay | null>(null)
   const [hint, setHint] = useState<string | null>(null)
   const [burst, setBurst] = useState<number | null>(null)
+  const [reveal, setReveal] = useState<{ day: AdventDay; x: number; y: number } | null>(null)
   const [snow, setSnowState] = useState(snowEnabled)
   const [game, setGame] = useState<'deny' | 'jude' | null>(null)
   useDialog(open && !selected && !game, root, onClose)
@@ -181,7 +183,7 @@ export function AdventCalendar({ open, onClose }: { open: boolean; onClose: () =
     await api.setAdventState(date, patch)
   }
 
-  const tapStar = (day: number) => {
+  const tapStar = (day: number, el?: Element) => {
     const date = adventDate(year, day)
     if (!isUnlocked(date, today)) {
       setHint(`Patience… cette étoile s’allume le ${formatLong(date)} ✦`)
@@ -193,15 +195,24 @@ export function AdventCalendar({ open, onClose }: { open: boolean; onClose: () =
       return
     }
     setHint(null)
-    setBurst(day)
-    window.setTimeout(
-      () => {
-        setBurst(null)
-        setSelected(content)
-      },
-      window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 650,
-    )
-    if (!stateOf(date)?.opened_at) {
+    const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches
+    const first = !stateOf(date)?.opened_at
+    if (first && !reduced) {
+      // Première ouverture : l'étoile s'envole au centre et éclate
+      const r = el?.getBoundingClientRect()
+      setReveal({ day: content, x: r ? r.left + r.width / 2 : window.innerWidth / 2, y: r ? r.top + r.height / 2 : window.innerHeight / 2 })
+      navigator.vibrate?.(18)
+    } else {
+      setBurst(day)
+      window.setTimeout(
+        () => {
+          setBurst(null)
+          setSelected(content)
+        },
+        reduced ? 0 : 650,
+      )
+    }
+    if (first) {
       writeOpened([...readOpened(), date])
       void patchState(date, { opened_at: new Date().toISOString() }).catch(() => undefined)
     }
@@ -331,8 +342,8 @@ export function AdventCalendar({ open, onClose }: { open: boolean; onClose: () =
                         role="button"
                         tabIndex={0}
                         aria-label={`${s.day} décembre${done ? ', déjà ouverte' : unlocked ? ', à ouvrir' : ', pas encore'}`}
-                        onClick={() => tapStar(s.day)}
-                        onKeyDown={(e) => (e.key === 'Enter' || e.key === ' ') && (e.preventDefault(), tapStar(s.day))}
+                        onClick={(e) => !reveal && tapStar(s.day, e.currentTarget)}
+                        onKeyDown={(e) => (e.key === 'Enter' || e.key === ' ') && (e.preventDefault(), !reveal && tapStar(s.day, e.currentTarget))}
                         className="cursor-pointer outline-none [&:focus-visible>circle:first-child]:stroke-starlight"
                         transform={`translate(${s.x} ${s.y})`}
                       >
@@ -350,6 +361,7 @@ export function AdventCalendar({ open, onClose }: { open: boolean; onClose: () =
                         )}
                         <motion.circle
                           r={r}
+                          opacity={reveal && adventDate(year, s.day) === reveal.day.date ? 0 : 1}
                           fill={done ? '#ffe7b0' : unlocked ? '#f4f6ff' : 'rgba(125,162,255,0.25)'}
                           stroke={done ? '#fff3d1' : unlocked ? '#a9c2ff' : 'rgba(125,162,255,0.4)'}
                           strokeWidth={0.8}
@@ -389,6 +401,20 @@ export function AdventCalendar({ open, onClose }: { open: boolean; onClose: () =
               </AnimatePresence>
             </div>
           </div>
+
+          {/* L'étoile qui s'ouvre pour la première fois */}
+          <AnimatePresence>
+            {reveal && (
+              <StarReveal
+                key={reveal.day.date}
+                {...reveal}
+                onDone={() => {
+                  setSelected(reveal.day)
+                  setReveal(null)
+                }}
+              />
+            )}
+          </AnimatePresence>
 
           {/* Le contenu de la case */}
           <AnimatePresence>
@@ -431,6 +457,152 @@ function Burst() {
         )
       })}
     </g>
+  )
+}
+
+// ---------- Ouverture d'une étoile ----------
+
+const KIND_LABEL: Record<AdventKind, string> = {
+  mot: 'Un petit mot',
+  lettre: 'Une lettre',
+  bon: 'Un bon pour toi',
+  souvenir: 'Un souvenir',
+  son: 'Une chanson',
+  film: 'Un film',
+  defi: 'Un défi',
+  quiz: 'Un quiz',
+  jeu: 'Un jeu',
+  rdv: 'Un rendez-vous',
+  voeu: 'Un vœu',
+}
+
+const STAR_PATH = 'M0 -22 L5 -7 L21 -7 L8 2 L13 18 L0 8 L-13 18 L-8 2 L-21 -7 L-5 -7 Z'
+
+/** Particules de l'éclat, tirées une fois pour toutes */
+const SPARKS = Array.from({ length: 34 }, (_, i) => {
+  const a = (i / 34) * Math.PI * 2 + Math.sin(i * 12.9898) * 0.25
+  const d = 90 + ((Math.sin(i * 78.233) * 43758.5453) % 1 + 1) % 1 * 110
+  return { x: Math.cos(a) * d, y: Math.sin(a) * d, r: 2.2 + (i % 4) * 0.8, color: ['#ffd98a', '#f4f6ff', '#7da2ff', '#fff3d1'][i % 4], delay: (i % 5) * 0.025 }
+})
+
+/**
+ * Première ouverture d'une étoile : elle s'envole au centre en tournant, éclate dans un flash doré
+ * (onde de choc, rayons, pluie d'étincelles), puis le numéro du jour et le type de surprise apparaissent.
+ * Toucher l'écran passe l'animation.
+ */
+function StarReveal({ day, x, y, onDone }: { day: AdventDay; x: number; y: number; onDone: () => void }) {
+  const n = Number(day.date.slice(8, 10))
+  const done = useRef(false)
+  const onDoneRef = useRef(onDone)
+  onDoneRef.current = onDone
+  const finish = () => {
+    if (done.current) return
+    done.current = true
+    onDoneRef.current()
+  }
+  useEffect(() => {
+    const t = window.setTimeout(() => {
+      if (done.current) return
+      done.current = true
+      onDoneRef.current()
+    }, 2100)
+    return () => window.clearTimeout(t)
+  }, [])
+  const cx = window.innerWidth / 2
+  const cy = window.innerHeight * 0.42
+  const BURST = 0.6 // moment où l'étoile éclate (s)
+
+  return (
+    <motion.div
+      className="absolute inset-0 z-20 overflow-hidden"
+      initial={{ opacity: 1 }}
+      exit={{ opacity: 0, transition: { duration: 0.35 } }}
+      onClick={finish}
+      aria-hidden
+    >
+      {/* Le ciel s'assombrit autour */}
+      <motion.div
+        className="absolute inset-0 bg-night/80"
+        initial={{ opacity: 0 }}
+        animate={{ opacity: 1 }}
+        transition={{ duration: 0.45 }}
+      />
+
+      <div className="absolute" style={{ left: cx, top: cy }}>
+        {/* Rayons de lumière qui tournent lentement */}
+        <motion.div
+          className="absolute -left-[45vmax] -top-[45vmax] h-[90vmax] w-[90vmax] rounded-full"
+          style={{
+            background:
+              'repeating-conic-gradient(from 0deg, rgb(255 217 138 / 0.16) 0deg 4deg, transparent 4deg 18deg)',
+            maskImage: 'radial-gradient(closest-side, black 15%, transparent 70%)',
+            WebkitMaskImage: 'radial-gradient(closest-side, black 15%, transparent 70%)',
+          }}
+          initial={{ opacity: 0, rotate: 0, scale: 0.4 }}
+          animate={{ opacity: [0, 1, 0.7], rotate: 40, scale: 1 }}
+          transition={{ delay: BURST, duration: 1.5, ease: EASE_OUT }}
+        />
+        {/* Flash */}
+        <motion.div
+          className="absolute -left-24 -top-24 h-48 w-48 rounded-full bg-[radial-gradient(closest-side,#fff8e6,rgb(255_217_138/0.7)_35%,transparent)]"
+          initial={{ opacity: 0, scale: 0.2 }}
+          animate={{ opacity: [0, 1, 0], scale: [0.2, 2.6, 3.4] }}
+          transition={{ delay: BURST, duration: 0.8, ease: EASE_OUT, times: [0, 0.25, 1] }}
+        />
+        {/* Onde de choc */}
+        <motion.div
+          className="absolute -left-16 -top-16 h-32 w-32 rounded-full border-2 border-gold/80"
+          initial={{ opacity: 0, scale: 0.2 }}
+          animate={{ opacity: [0, 0.9, 0], scale: [0.2, 3.2] }}
+          transition={{ delay: BURST, duration: 0.9, ease: EASE_OUT }}
+        />
+        {/* Étincelles */}
+        <svg className="absolute -left-[220px] -top-[220px] h-[440px] w-[440px] overflow-visible" viewBox="-220 -220 440 440">
+          {SPARKS.map((p, i) => (
+            <motion.circle
+              key={i}
+              r={p.r}
+              fill={p.color}
+              initial={{ cx: 0, cy: 0, opacity: 0 }}
+              animate={{ cx: p.x, cy: [0, p.y * 0.85, p.y + 30], opacity: [0, 1, 0] }}
+              transition={{ delay: BURST + p.delay, duration: 1.2, ease: EASE_OUT }}
+            />
+          ))}
+        </svg>
+      </div>
+
+      {/* L'étoile touchée s'envole au centre, grossit en tournant, puis éclate */}
+      <motion.svg
+        className="absolute -left-6 -top-6 h-12 w-12 overflow-visible"
+        viewBox="-24 -24 48 48"
+        initial={{ x, y, scale: 0.5, rotate: 0, opacity: 1 }}
+        animate={{ x: cx, y: cy, scale: [0.5, 2.6, 3.2, 0], rotate: 220, opacity: [1, 1, 1, 0] }}
+        transition={{ duration: BURST + 0.15, ease: [0.5, 0, 0.2, 1], times: [0, 0.75, 0.82, 1] }}
+        style={{ filter: 'drop-shadow(0 0 10px rgb(255 217 138 / 0.9))' }}
+      >
+        <path d={STAR_PATH} fill="#ffd98a" stroke="#fff3d1" strokeWidth={1.2} strokeLinejoin="round" />
+      </motion.svg>
+
+      {/* Le jour et ce qui l'attend */}
+      <div className="absolute inset-x-0 text-center" style={{ top: cy - 70 }}>
+        <motion.p
+          className="title-accent font-display text-[7rem] leading-none italic"
+          initial={{ opacity: 0, scale: 0.6, filter: 'blur(12px)' }}
+          animate={{ opacity: 1, scale: 1, filter: 'blur(0px)' }}
+          transition={{ delay: BURST + 0.15, duration: 0.7, ease: EASE_OUT }}
+        >
+          {n}
+        </motion.p>
+        <motion.p
+          className="mt-2 text-[0.72rem] tracking-[0.42em] text-gold/90 uppercase"
+          initial={{ opacity: 0, y: 8 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ delay: BURST + 0.45, duration: 0.5, ease: EASE_OUT }}
+        >
+          ✦ {KIND_LABEL[day.kind]}
+        </motion.p>
+      </div>
+    </motion.div>
   )
 }
 
