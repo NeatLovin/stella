@@ -135,7 +135,8 @@ export function AdventCalendar({ open, onClose }: { open: boolean; onClose: () =
   const [reveal, setReveal] = useState<{ day: AdventDay; x: number; y: number } | null>(null)
   const [snow, setSnowState] = useState(snowEnabled)
   const [game, setGame] = useState<'deny' | 'jude' | null>(null)
-  useDialog(open && !selected && !game, root, onClose)
+  const [coupons, setCoupons] = useState(false)
+  useDialog(open && !selected && !game && !coupons, root, onClose)
 
   useEffect(() => {
     if (!open) return
@@ -173,6 +174,9 @@ export function AdventCalendar({ open, onClose }: { open: boolean; onClose: () =
   const stateOf = (date: string) => data?.state.find((s) => s.date === date)
   const openedCount = stars.filter((s) => stateOf(adventDate(year, s.day))?.opened_at).length
   const allLit = openedCount === DAYS || today >= adventDate(year, 24)
+  // Les bons des étoiles déjà ouvertes (jamais ceux d'une étoile pas encore touchée)
+  const myCoupons = (data?.days ?? []).filter((d) => d.kind === 'bon' && stateOf(d.date)?.opened_at).sort((a, b) => a.date.localeCompare(b.date))
+  const unusedCoupons = myCoupons.filter((d) => !stateOf(d.date)?.used_at).length
 
   const patchState = async (date: string, patch: Partial<Omit<AdventState, 'date'>>) => {
     setData((d) => {
@@ -269,9 +273,27 @@ export function AdventCalendar({ open, onClose }: { open: boolean; onClose: () =
                 </button>
               </div>
             </div>
-            <p className="mt-1 text-sm text-mist">
-              {openedCount} étoile{openedCount > 1 ? 's' : ''} allumée{openedCount > 1 ? 's' : ''} sur {DAYS}. Touche l’étoile du jour.
-            </p>
+            <div className="mt-1 flex items-center justify-between gap-3">
+              <p className="text-sm text-mist">
+                {openedCount} étoile{openedCount > 1 ? 's' : ''} allumée{openedCount > 1 ? 's' : ''} sur {DAYS}. Touche l’étoile du jour.
+              </p>
+              {myCoupons.length > 0 && (
+                <button
+                  type="button"
+                  onClick={() => setCoupons(true)}
+                  aria-label={`Mes bons : ${unusedCoupons} à utiliser sur ${myCoupons.length}`}
+                  className="press flex flex-none items-center gap-1.5 rounded-full border border-gold/40 bg-gold/[0.08] px-3 py-1.5 text-sm hover:bg-gold/[0.14]"
+                >
+                  <span aria-hidden>🎟️</span>
+                  <span>Mes bons</span>
+                  {unusedCoupons > 0 && (
+                    <span className="flex h-[1.15rem] min-w-[1.15rem] items-center justify-center rounded-full bg-gold px-1 text-[0.68rem] font-semibold text-night">
+                      {unusedCoupons}
+                    </span>
+                  )}
+                </button>
+              )}
+            </div>
 
             {/* Le sapin-constellation */}
             <div className="relative flex min-h-0 flex-1 items-center justify-center py-2">
@@ -416,6 +438,21 @@ export function AdventCalendar({ open, onClose }: { open: boolean; onClose: () =
             )}
           </AnimatePresence>
 
+          {/* La liste des bons */}
+          <AnimatePresence>
+            {coupons && (
+              <CouponList
+                days={myCoupons}
+                stateOf={stateOf}
+                onClose={() => setCoupons(false)}
+                onPick={(d) => {
+                  setCoupons(false)
+                  setSelected(d)
+                }}
+              />
+            )}
+          </AnimatePresence>
+
           {/* Le contenu de la case */}
           <AnimatePresence>
             {selected && (
@@ -457,6 +494,106 @@ function Burst() {
         )
       })}
     </g>
+  )
+}
+
+// ---------- Liste des bons ----------
+
+/** Tous les bons déjà découverts : ceux qui restent en haut, les utilisés barrés en dessous */
+function CouponList({
+  days,
+  stateOf,
+  onClose,
+  onPick,
+}: {
+  days: AdventDay[]
+  stateOf: (date: string) => AdventState | undefined
+  onClose: () => void
+  onPick: (d: AdventDay) => void
+}) {
+  const sheet = useRef<HTMLDivElement>(null)
+  useDialog(true, sheet, onClose)
+  const sorted = [...days].sort((a, b) => Number(Boolean(stateOf(a.date)?.used_at)) - Number(Boolean(stateOf(b.date)?.used_at)))
+  const left = days.filter((d) => !stateOf(d.date)?.used_at).length
+
+  return (
+    <motion.div
+      className="absolute inset-0 z-10 flex items-end justify-center sm:items-center"
+      initial={{ opacity: 0 }}
+      animate={{ opacity: 1 }}
+      exit={{ opacity: 0 }}
+    >
+      <button type="button" tabIndex={-1} aria-label="Fermer" className="absolute inset-0 bg-night/70 backdrop-blur-sm" onClick={onClose} />
+      <motion.div
+        ref={sheet}
+        role="dialog"
+        aria-modal
+        aria-label="Mes bons"
+        tabIndex={-1}
+        className="glass relative max-h-[85dvh] w-full max-w-lg overflow-y-auto rounded-t-[1.75rem] px-6 pt-4 pb-[max(1.5rem,env(safe-area-inset-bottom))] outline-none sm:rounded-[1.75rem] sm:pb-6"
+        initial={{ y: 60, opacity: 0, scale: 0.97 }}
+        animate={{ y: 0, opacity: 1, scale: 1 }}
+        exit={{ y: 40, opacity: 0 }}
+        transition={SPRING}
+      >
+        <div className="flex items-center justify-between">
+          <p className="text-[0.68rem] tracking-[0.42em] text-gold/90 uppercase">✦ Mes bons</p>
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Fermer"
+            className="press -mr-2 flex h-9 w-9 items-center justify-center rounded-full text-2xl leading-none text-mist hover:bg-white/5 hover:text-starlight"
+          >
+            ×
+          </button>
+        </div>
+        <h3 className="font-display text-[1.9rem] leading-tight">
+          {left > 0 ? (
+            <>
+              {left} bon{left > 1 ? 's' : ''} <span className="title-accent italic">à utiliser</span>
+            </>
+          ) : (
+            <>
+              Tous <span className="title-accent italic">utilisés</span>
+            </>
+          )}
+        </h3>
+        <p className="mt-1 text-sm text-mist">Valables quand tu veux, sans date d’expiration. Touche un bon pour l’ouvrir.</p>
+
+        <ul className="mt-4 space-y-2.5">
+          {sorted.map((d, i) => {
+            const used = stateOf(d.date)?.used_at
+            return (
+              <motion.li key={d.date} initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.05 + i * 0.04 }}>
+                <button
+                  type="button"
+                  onClick={() => onPick(d)}
+                  className={`press flex w-full items-center gap-3 rounded-2xl border border-dashed px-4 py-3 text-left transition-colors ${
+                    used ? 'border-white/10 bg-white/[0.02]' : 'border-gold/50 bg-gold/[0.06] hover:bg-gold/[0.1]'
+                  }`}
+                >
+                  <span className={`text-xl ${used ? 'opacity-40 grayscale' : ''}`} aria-hidden>
+                    🎟️
+                  </span>
+                  <span className="min-w-0 flex-1">
+                    <span className={`block font-display text-[1.2rem] leading-snug ${used ? 'text-mist/60 line-through decoration-rose/70' : ''}`}>
+                      {d.extra?.coupon ?? d.title}
+                    </span>
+                    <span className="block text-xs text-mist/80">
+                      {Number(d.date.slice(8, 10))} décembre
+                      {used ? ` · utilisé le ${formatLong(used.slice(0, 10))}` : ''}
+                    </span>
+                  </span>
+                  <span className={`text-sm ${used ? 'text-mist/40' : 'text-gold'}`} aria-hidden>
+                    {used ? '✓' : '›'}
+                  </span>
+                </button>
+              </motion.li>
+            )
+          })}
+        </ul>
+      </motion.div>
+    </motion.div>
   )
 }
 
