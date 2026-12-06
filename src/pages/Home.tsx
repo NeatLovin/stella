@@ -7,6 +7,7 @@ import { PhotoWall } from '../components/PhotoWall'
 import { AdventCard } from '../components/Advent'
 import { BackupButton } from '../components/Backup'
 import { BinaryStar } from '../components/BinaryStar'
+import { DedicationInbox, DedicationsButton } from '../components/Dedications'
 import { Games } from '../components/Games'
 import { LilyEgg } from '../components/LilyEgg'
 import { MilestoneCelebration } from '../components/MilestoneCelebration'
@@ -150,6 +151,10 @@ export function Home() {
             </motion.button>
           )}
 
+          <motion.div variants={rise} className="flex flex-col">
+            <DedicationInbox />
+          </motion.div>
+
           {advent_live && isDecember(todayISO()) && (
             <motion.div variants={rise} className="flex flex-col">
               <AdventCard />
@@ -158,6 +163,7 @@ export function Home() {
 
           <motion.div variants={rise} className="flex flex-col">
             <Games />
+            <DedicationsButton />
           </motion.div>
 
           <motion.div variants={rise} className="flex flex-col">

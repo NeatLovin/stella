@@ -1,5 +1,5 @@
 // Données fictives en mémoire pour développer sans Supabase (npm run demo, mot de passe « demo »).
-import type { Api, Photo, Reason, ReasonAuthor, TimelineEvent, WishlistItem } from './api'
+import type { Api, Dedication, Photo, Reason, ReasonAuthor, TimelineEvent, WishlistItem } from './api'
 import type { Ovulation, Period } from './cycle'
 import type { AdventDay, AdventKind, AdventState } from './advent'
 import type { Film, FilmCategory } from './films'
@@ -132,6 +132,18 @@ export function createDemoApi(): Api {
     }))
   let adventState: AdventState[] = []
 
+  // Dédicaces : une chanson générique pour montrer la carte
+  let dedications: Dedication[] = [
+    {
+      id: uid(),
+      created_at: new Date().toISOString(),
+      author: 'him',
+      song_url: 'https://open.spotify.com/track/4uLU6hMCjMI75M1A2tKUQC',
+      message: 'Une chanson de démonstration, rien que pour toi.',
+      seen_at: null,
+    },
+  ]
+
   // Ciné à deux : catégories et films génériques (sans affiches : pas de TMDB en démo)
   let filmCategories: FilmCategory[] = [
     { id: 'cat-1', name: 'Classiques', emoji: '🔥', blurb: 'Catégorie de démonstration.', position: 1 },
@@ -236,6 +248,18 @@ export function createDemoApi(): Api {
     async setEventImage(id, image_path) {
       const e = timeline.find((t) => t.id === id)
       if (e) e.image_path = image_path
+    },
+    async getDedications() {
+      return dedications.map((d) => ({ ...d }))
+    },
+    async addDedication(author, song_url, message) {
+      dedications = [{ id: uid(), created_at: new Date().toISOString(), author, song_url, message, seen_at: null }, ...dedications]
+    },
+    async markDedicationSeen(id) {
+      dedications = dedications.map((d) => (d.id === id ? { ...d, seen_at: new Date().toISOString() } : d))
+    },
+    async deleteDedication(id) {
+      dedications = dedications.filter((d) => d.id !== id)
     },
     async getPhotos() {
       return [...photos]

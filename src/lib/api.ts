@@ -31,6 +31,17 @@ export interface TimelineEvent {
   song_url: string | null
 }
 
+/** Une chanson dédiée par l'un à l'autre */
+export interface Dedication {
+  id: string
+  created_at: string
+  author: ReasonAuthor
+  song_url: string
+  message: string
+  /** Quand le destinataire l'a vue (null tant qu'elle attend) */
+  seen_at: string | null
+}
+
 /** Ce qu'on saisit pour ajouter ou modifier un souvenir */
 export type TimelineInput = Pick<TimelineEvent, 'date_start' | 'date_end' | 'title' | 'description' | 'icon' | 'highlight' | 'image_path'>
 
@@ -78,6 +89,10 @@ export interface Api {
   deleteEvent(event: TimelineEvent): Promise<void>
   setEventImage(id: string, image_path: string | null): Promise<void>
   setEventSong(id: string, song_url: string | null): Promise<void>
+  getDedications(): Promise<Dedication[]>
+  addDedication(author: ReasonAuthor, song_url: string, message: string): Promise<void>
+  markDedicationSeen(id: string): Promise<void>
+  deleteDedication(id: string): Promise<void>
   getReasons(): Promise<Reason[]>
   setReasonFavorite(id: string, favorite: boolean): Promise<void>
   addReason(text: string, author: ReasonAuthor): Promise<Reason>
@@ -195,6 +210,18 @@ function createSupabaseApi(): Api {
     },
     async setEventSong(id, song_url) {
       check(await sb.from('timeline_events').update({ song_url }).eq('id', id))
+    },
+    async getDedications() {
+      return check(await sb.from('dedications').select('*').order('created_at', { ascending: false })) as Dedication[]
+    },
+    async addDedication(author, song_url, message) {
+      check(await sb.from('dedications').insert({ author, song_url, message }))
+    },
+    async markDedicationSeen(id) {
+      check(await sb.from('dedications').update({ seen_at: new Date().toISOString() }).eq('id', id))
+    },
+    async deleteDedication(id) {
+      check(await sb.from('dedications').delete().eq('id', id))
     },
     async getPhotos() {
       return check(await sb.from('photos').select('*').order('created_at', { ascending: false })) as Photo[]

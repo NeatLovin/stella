@@ -20,6 +20,7 @@ const TABLES = [
   'films',
   'advent_days',
   'advent_state',
+  'dedications',
 ] as const
 
 type Step =

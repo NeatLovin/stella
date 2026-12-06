@@ -130,12 +130,22 @@ create table if not exists public.advent_state (
   answer    text
 );
 
+-- Dédicaces : une chanson Spotify et un petit mot, de l'un pour l'autre
+create table if not exists public.dedications (
+  id         uuid primary key default gen_random_uuid(),
+  created_at timestamptz not null default now(),
+  author     text not null check (author in ('him', 'her')),
+  song_url   text not null,
+  message    text not null default '',
+  seen_at    timestamptz
+);
+
 -- Sécurité : RLS partout, accès complet uniquement pour l'utilisateur connecté
 -- (il n'existe qu'un seul compte, et les inscriptions sont désactivées).
 do $$
 declare t text;
 begin
-  foreach t in array array['settings','timeline_events','reasons','wishlist_items','periods','ovulations','photos','milestone_messages','symptoms','film_categories','films','advent_state']
+  foreach t in array array['settings','timeline_events','reasons','wishlist_items','periods','ovulations','photos','milestone_messages','symptoms','film_categories','films','advent_state','dedications']
   loop
     execute format('alter table public.%I enable row level security', t);
     execute format('drop policy if exists "authenticated full access" on public.%I', t);

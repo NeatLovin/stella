@@ -1,9 +1,10 @@
 import { AnimatePresence, motion } from 'motion/react'
 import { useEffect, useMemo, useRef, useState, type FormEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react'
 import { BottomSheet } from '../components/BottomSheet'
+import { SongPlayer } from '../components/SongPlayer'
 import { EventForm } from '../components/EventForm'
 import { Lightbox } from '../components/Lightbox'
-import { IconExternal, IconPlus } from '../components/icons'
+import { IconPlus } from '../components/icons'
 import { ErrorNote, Page, Skeleton } from '../components/Page'
 import { useLoad } from '../hooks/useLoad'
 import { useImageUrls } from '../hooks/useImageUrls'
@@ -12,7 +13,7 @@ import { api, type TimelineEvent } from '../lib/api'
 import { diffDays, formatRange, formatShort, todayISO } from '../lib/dates'
 import { compressImage } from '../lib/image'
 import { EASE_OUT } from '../lib/motion'
-import { parseSpotify, spotifyEmbedUrl, spotifyOpenUrl } from '../lib/spotify'
+import { parseSpotify, spotifyOpenUrl } from '../lib/spotify'
 
 // Positions horizontales (fraction de la largeur) : une constellation irrégulière mais stable
 const XS = [0.22, 0.68, 0.4, 0.78, 0.3, 0.62, 0.2, 0.72, 0.46, 0.8]
@@ -493,7 +494,7 @@ function EventDetail({
       )}
       {ago > 0 && <p className="mt-6 text-sm text-mist">Il y a {ago} jours</p>}
 
-      <SongPlayer url={event.song_url} title={event.title} />
+      <SongPlayer url={event.song_url} label={`Chanson du souvenir « ${event.title} » sur Spotify`} />
 
       <div className="mt-6 flex flex-wrap items-center gap-4 border-t border-glow/10 pt-4 text-sm">
         <label className={`cursor-pointer text-glow ${busy ? 'pointer-events-none opacity-50' : ''}`}>
@@ -539,40 +540,6 @@ function EventDetail({
         </p>
       )}
     </article>
-  )
-}
-
-/** Lecteur Spotify intégré : écoute complète si Sarah est connectée à son compte, sinon extrait de 30 s. */
-function SongPlayer({ url, title }: { url: string | null; title: string }) {
-  const ref = parseSpotify(url)
-  const [loaded, setLoaded] = useState(false)
-  if (!ref) return null
-  const tall = ref.kind !== 'track' && ref.kind !== 'episode'
-  return (
-    <section aria-label="Notre chanson" className="mt-6">
-      <div className={`relative overflow-hidden rounded-[0.9rem] bg-dusk/70 ${tall ? 'h-[352px]' : 'h-[152px]'}`}>
-        {!loaded && <span className="shimmer absolute inset-0" aria-hidden />}
-        <iframe
-          title={`Chanson du souvenir « ${title} » sur Spotify`}
-          src={spotifyEmbedUrl(ref)}
-          width="100%"
-          height="100%"
-          loading="lazy"
-          allow="autoplay; clipboard-write; encrypted-media; fullscreen; picture-in-picture"
-          className={`relative block border-0 [color-scheme:light] transition-opacity duration-500 ${loaded ? 'opacity-100' : 'opacity-0'}`}
-          onLoad={() => setLoaded(true)}
-        />
-      </div>
-      <a
-        href={spotifyOpenUrl(ref)}
-        target="_blank"
-        rel="noopener noreferrer"
-        className="mt-2 inline-flex items-center gap-1.5 py-1 text-sm text-mist hover:text-starlight"
-      >
-        Ouvrir dans Spotify
-        <IconExternal width={14} height={14} />
-      </a>
-    </section>
   )
 }
 
