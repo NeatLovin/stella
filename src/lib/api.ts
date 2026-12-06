@@ -31,6 +31,9 @@ export interface TimelineEvent {
   song_url: string | null
 }
 
+/** Ce qu'on saisit pour ajouter ou modifier un souvenir */
+export type TimelineInput = Pick<TimelineEvent, 'date_start' | 'date_end' | 'title' | 'description' | 'icon' | 'highlight' | 'image_path'>
+
 /** Qui a écrit la raison : lui (pour elle) ou elle (pour lui) */
 export type ReasonAuthor = 'him' | 'her'
 
@@ -70,6 +73,9 @@ export interface Api {
   /** Message écrit pour un jalon ('days-100', 'months-4', 'years-1'…), ou null */
   getMilestoneMessage(key: string): Promise<string | null>
   getTimeline(): Promise<TimelineEvent[]>
+  addEvent(input: TimelineInput): Promise<TimelineEvent>
+  updateEvent(id: string, input: TimelineInput): Promise<void>
+  deleteEvent(event: TimelineEvent): Promise<void>
   setEventImage(id: string, image_path: string | null): Promise<void>
   setEventSong(id: string, song_url: string | null): Promise<void>
   getReasons(): Promise<Reason[]>
@@ -173,6 +179,16 @@ function createSupabaseApi(): Api {
     },
     async getTimeline() {
       return check(await sb.from('timeline_events').select('*').order('date_start').order('created_at')) as TimelineEvent[]
+    },
+    async addEvent(input) {
+      return check(await sb.from('timeline_events').insert(input).select().single()) as TimelineEvent
+    },
+    async updateEvent(id, input) {
+      check(await sb.from('timeline_events').update(input).eq('id', id))
+    },
+    async deleteEvent(event) {
+      check(await sb.from('timeline_events').delete().eq('id', event.id))
+      if (event.image_path) await sb.storage.from(BUCKET).remove([event.image_path])
     },
     async setEventImage(id, image_path) {
       check(await sb.from('timeline_events').update({ image_path }).eq('id', id))

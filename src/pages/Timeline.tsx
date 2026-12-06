@@ -1,8 +1,9 @@
 import { AnimatePresence, motion } from 'motion/react'
 import { useEffect, useMemo, useRef, useState, type FormEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react'
 import { BottomSheet } from '../components/BottomSheet'
+import { EventForm } from '../components/EventForm'
 import { Lightbox } from '../components/Lightbox'
-import { IconExternal } from '../components/icons'
+import { IconExternal, IconPlus } from '../components/icons'
 import { ErrorNote, Page, Skeleton } from '../components/Page'
 import { useLoad } from '../hooks/useLoad'
 import { useImageUrls } from '../hooks/useImageUrls'
@@ -29,6 +30,8 @@ export function Timeline() {
   const selected = sorted.find((e) => e.id === selectedId) ?? (desktop ? latest : null)
   const index = selected ? sorted.findIndex((e) => e.id === selected.id) : -1
   const [dir, setDir] = useState(0)
+  // Formulaire : nouveau souvenir, ou modification de celui affiché
+  const [editing, setEditing] = useState<{ event?: TimelineEvent } | null>(null)
 
   // Souvenir précédent (-1) ou suivant (+1), dans l'ordre chronologique
   const goTo = (d: number) => {
@@ -71,6 +74,10 @@ export function Timeline() {
         event={selected}
         src={selected.image_path ? urls[selected.image_path] : undefined}
         onChanged={reload}
+        onEdit={() => {
+          setEditing({ event: selected })
+          if (!desktop) setSelectedId(null)
+        }}
       />
     </EventPager>
   )
@@ -82,6 +89,10 @@ export function Timeline() {
       title="Notre constellation"
       intro={`Chaque étoile est un moment à nous. ${desktop ? 'Clique-en une pour la revoir, puis voyage de l’une à l’autre avec ← →.' : 'Touche-en une pour la revoir, puis glisse pour passer à la suivante.'}`}
     >
+      <button type="button" className="btn-primary mb-8" onClick={() => setEditing({})}>
+        <IconPlus /> Ajouter un souvenir
+      </button>
+
       {loading && <Skeleton variant="timeline" />}
       {error && <ErrorNote message={error} onRetry={reload} />}
       {data && data.length === 0 && <p className="text-mist">La constellation attend sa première étoile.</p>}
@@ -105,8 +116,35 @@ export function Timeline() {
         </div>
       )}
 
+      <BottomSheet
+        open={Boolean(editing)}
+        onClose={() => setEditing(null)}
+        label={editing?.event ? 'Modifier le souvenir' : 'Nouveau souvenir'}
+      >
+        {editing && (
+          <EventForm
+            key={editing.event?.id ?? 'new'}
+            event={editing.event}
+            imageSrc={editing.event?.image_path ? urls[editing.event.image_path] : undefined}
+            onCancel={() => {
+              const back = editing.event?.id ?? null
+              setEditing(null)
+              if (back) setSelectedId(back)
+            }}
+            onDone={async (id) => {
+              setEditing(null)
+              await reload()
+              // On montre le souvenir qu'on vient d'ajouter ou de modifier
+              setDir(0)
+              setSelectedId(id)
+              if (id) window.setTimeout(() => document.querySelector(`[data-event="${id}"]`)?.scrollIntoView({ behavior: 'smooth', block: 'center' }), 350)
+            }}
+          />
+        )}
+      </BottomSheet>
+
       {!desktop && (
-        <BottomSheet open={Boolean(selected)} onClose={() => setSelectedId(null)} label={selected?.title ?? ''}>
+        <BottomSheet open={Boolean(selected) && !editing} onClose={() => setSelectedId(null)} label={selected?.title ?? ''}>
           {detail}
         </BottomSheet>
       )}
@@ -382,7 +420,17 @@ function EventPager({
   )
 }
 
-function EventDetail({ event, src, onChanged }: { event: TimelineEvent; src?: string; onChanged: () => Promise<void> }) {
+function EventDetail({
+  event,
+  src,
+  onChanged,
+  onEdit,
+}: {
+  event: TimelineEvent
+  src?: string
+  onChanged: () => Promise<void>
+  onEdit: () => void
+}) {
   const ago = diffDays(todayISO(), event.date_start)
   const [zoom, setZoom] = useState(false)
   const [editingSong, setEditingSong] = useState(false)
@@ -469,6 +517,9 @@ function EventDetail({ event, src, onChanged }: { event: TimelineEvent; src?: st
         )}
         <button type="button" className="text-glow" disabled={busy} onClick={() => setEditingSong((v) => !v)} aria-expanded={editingSong}>
           {event.song_url ? 'Changer la chanson' : 'Ajouter une chanson'}
+        </button>
+        <button type="button" className="text-glow" disabled={busy} onClick={onEdit}>
+          Modifier
         </button>
       </div>
       {editingSong && (

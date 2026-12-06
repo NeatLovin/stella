@@ -15,7 +15,7 @@ export function createDemoApi(): Api {
   const emit = () => listeners.forEach((l) => l(signedIn))
 
   // Contenu générique : ce fichier finit dans le bundle public, rien de perso ici.
-  const timeline: TimelineEvent[] = [
+  let timeline: TimelineEvent[] = [
     ['2026-05-10', null, 'Premier souvenir', 'Texte de démonstration.', '👋', false],
     ['2026-06-02', '2026-06-12', 'Des vacances', 'Un souvenir qui dure plusieurs jours.', '🏖️', false],
     ['2026-06-20', null, 'Le grand jour', 'Une étoile mise en avant.', '💫', true],
@@ -217,6 +217,17 @@ export function createDemoApi(): Api {
     async getTimeline() {
       await wait()
       return timeline.map((e) => ({ ...e }))
+    },
+    async addEvent(input) {
+      const e: TimelineEvent = { id: uid(), song_url: null, ...input }
+      timeline = [...timeline, e]
+      return { ...e }
+    },
+    async updateEvent(id, input) {
+      timeline = timeline.map((e) => (e.id === id ? { ...e, ...input } : e))
+    },
+    async deleteEvent(event) {
+      timeline = timeline.filter((e) => e.id !== event.id)
     },
     async setEventSong(id, song_url) {
       const e = timeline.find((t) => t.id === id)
