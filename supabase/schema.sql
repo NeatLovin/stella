@@ -83,7 +83,7 @@ create table if not exists public.ovulations (
 create table if not exists public.symptoms (
   day        date primary key,
   items      text[] not null default '{}',
-  flow       text check (flow in ('leger', 'moyen', 'abondant')),
+  flow       text check (flow in ('leger', 'moyen', 'abondant', 'spotting')),
   note       text,
   updated_at timestamptz not null default now()
 );
