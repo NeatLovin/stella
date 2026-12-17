@@ -60,6 +60,12 @@ function Bloom({ onClose }: { onClose: () => void }) {
   const [failed, setFailed] = useState(false)
   const [done, setDone] = useState(false)
   const [card, setCard] = useState(false)
+  // Une fois le mot lu, il se rouvre d'un coup (sans se réécrire lettre par lettre)
+  const [read, setRead] = useState(false)
+  const closeCard = () => {
+    setCard(false)
+    setRead(true)
+  }
 
   useEffect(() => {
     if (!canvas.current) return
@@ -136,8 +142,16 @@ function Bloom({ onClose }: { onClose: () => void }) {
                   Pour {her_name || 'toi'} <span className="text-glow not-italic">✦</span>
                 </button>
               ) : (
-                <div className="glass max-h-[62dvh] overflow-y-auto rounded-3xl px-5 py-4 lg:px-8 lg:py-6">
-                  <TypedMessage paragraphs={paragraphs} />
+                <div className="glass relative max-h-[62dvh] overflow-y-auto rounded-3xl px-5 py-4 pr-12 lg:px-8 lg:py-6 lg:pr-14">
+                  <button
+                    type="button"
+                    onClick={closeCard}
+                    aria-label="Replier le mot"
+                    className="absolute top-2 right-2 flex h-10 w-10 items-center justify-center rounded-full bg-white/10 text-xl leading-none text-starlight"
+                  >
+                    ×
+                  </button>
+                  <TypedMessage paragraphs={paragraphs} instant={read} />
                 </div>
               )}
             </motion.div>
@@ -149,9 +163,9 @@ function Bloom({ onClose }: { onClose: () => void }) {
 }
 
 /** Le message s'écrit lettre par lettre (affiché d'un coup si les animations sont réduites). */
-export function TypedMessage({ paragraphs }: { paragraphs: string[] }) {
+export function TypedMessage({ paragraphs, instant }: { paragraphs: string[]; instant?: boolean }) {
   const full = paragraphs.join('\n\n')
-  const [n, setN] = useState(() => (prefersReduced() ? full.length : 0))
+  const [n, setN] = useState(() => (instant || prefersReduced() ? full.length : 0))
 
   useEffect(() => {
     if (n >= full.length) return
