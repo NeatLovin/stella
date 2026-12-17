@@ -150,7 +150,7 @@ function Bloom({ onClose }: { onClose: () => void }) {
 }
 
 /** Le message s'écrit lettre par lettre (affiché d'un coup si les animations sont réduites). */
-function TypedMessage({ paragraphs }: { paragraphs: string[] }) {
+export function TypedMessage({ paragraphs }: { paragraphs: string[] }) {
   const full = paragraphs.join('\n\n')
   const [n, setN] = useState(() => (prefersReduced() ? full.length : 0))
 

@@ -18,6 +18,7 @@ import { Cine } from './pages/Cine'
 import { Cycle } from './pages/Cycle'
 import { Home } from './pages/Home'
 import { Jar } from './pages/Jar'
+import { RoseTest } from './pages/RoseTest'
 import { Timeline } from './pages/Timeline'
 import { Wishlist } from './pages/Wishlist'
 
@@ -115,6 +116,7 @@ function AnimatedRoutes() {
           <Route path="/wishlist" element={<Wishlist />} />
           <Route path="/cine" element={<Cine />} />
           <Route path="/cycle" element={<Cycle />} />
+          <Route path="/rose" element={<RoseTest />} />
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
       </motion.div>
