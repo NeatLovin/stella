@@ -1,3 +1,5 @@
+// Mis de côté : le lys 3D n'est plus affiché (remplacé par la fleur « je t'aime », LoveRose).
+// Gardé pour un futur jour du calendrier ou une collection de fleurs (pas avant d'en avoir 2 visibles).
 import { AnimatePresence, motion } from 'motion/react'
 import { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'

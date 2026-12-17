@@ -9,7 +9,7 @@ import { BackupButton } from '../components/Backup'
 import { BinaryStar } from '../components/BinaryStar'
 import { DedicationInbox, DedicationsButton } from '../components/Dedications'
 import { Games } from '../components/Games'
-import { LilyEgg } from '../components/LilyEgg'
+import { LoveRose } from '../components/LoveRose'
 import { MilestoneCelebration } from '../components/MilestoneCelebration'
 import { DESKTOP, useMediaQuery } from '../hooks/useMediaQuery'
 import { formatLong, parse, toISO, todayISO } from '../lib/dates'
@@ -24,8 +24,8 @@ export function Home() {
   const showWelcome = useShowWelcome()
   const desktop = useMediaQuery(DESKTOP)
   const [now, setNow] = useState(() => new Date())
-  // Surprise cachée : taper plusieurs fois d'affilée sur son prénom fait éclore le lys
-  const [lily, setLily] = useState(false)
+  // Surprise cachée : taper six fois d'affilée sur son prénom fait éclore la fleur « je t'aime »
+  const [flower, setFlower] = useState(false)
   const [party, setParty] = useState(false)
   const [bump, setBump] = useState(0)
   const taps = useRef<number[]>([])
@@ -35,7 +35,7 @@ export function Home() {
     if (taps.current.length >= 3) setBump((b) => b + 1)
     if (taps.current.length >= 6) {
       taps.current = []
-      setLily(true)
+      setFlower(true)
     }
   }
 
@@ -187,7 +187,7 @@ export function Home() {
           </motion.div>
         )}
       </motion.section>
-      <LilyEgg open={lily} onClose={() => setLily(false)} />
+      <LoveRose open={flower} onClose={() => setFlower(false)} />
       {todayMilestone && <MilestoneCelebration milestone={todayMilestone} open={party} onClose={() => setParty(false)} />}
     </Page>
   )
