@@ -16,6 +16,7 @@ import { milestoneOn } from './lib/milestones'
 import { EASE_OUT } from './lib/motion'
 import { Cine } from './pages/Cine'
 import { Cycle } from './pages/Cycle'
+import { Flowers } from './pages/Flowers'
 import { Home } from './pages/Home'
 import { Jar } from './pages/Jar'
 import { Timeline } from './pages/Timeline'
@@ -115,6 +116,7 @@ function AnimatedRoutes() {
           <Route path="/wishlist" element={<Wishlist />} />
           <Route path="/cine" element={<Cine />} />
           <Route path="/cycle" element={<Cycle />} />
+          <Route path="/fleurs" element={<Flowers />} />
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
       </motion.div>

@@ -26,6 +26,7 @@ import { formatLong, todayISO } from '../lib/dates'
 import { letterboxdUrl, posterUrl, type Film } from '../lib/films'
 import { EASE_OUT, SPRING, SPRING_POP } from '../lib/motion'
 import { DenyRun } from './DenyRun'
+import { LilyEgg } from './LilyEgg'
 import { JudeShoot } from './JudeShoot'
 
 // ---------- Carte de l'accueil ----------
@@ -888,8 +889,22 @@ function DayContent({
         </div>
       )
     default:
-      return <Prose text={day.body} big />
+      return x.flower === 'lys' ? <FlowerReveal day={day} /> : <Prose text={day.body} big />
   }
+}
+
+/** Case qui fait éclore une fleur de la collection (le lys) directement depuis le calendrier. */
+function FlowerReveal({ day }: { day: AdventDay }) {
+  const [open, setOpen] = useState(false)
+  return (
+    <div className="space-y-6">
+      <Prose text={day.body} big />
+      <button type="button" className="btn-primary" onClick={() => setOpen(true)}>
+        🪷 Faire éclore
+      </button>
+      <LilyEgg open={open} onClose={() => setOpen(false)} />
+    </div>
+  )
 }
 
 function Coupon({ day, state, onPatch }: { day: AdventDay; state?: AdventState; onPatch: (p: Partial<AdventState>) => Promise<void> }) {

@@ -8,6 +8,7 @@ export const SettingsContext = createContext<Settings>({
   welcome: '',
   advent_live: false,
   flower_message: '',
+  lily_message: '',
 })
 export const useSettings = () => useContext(SettingsContext)
 

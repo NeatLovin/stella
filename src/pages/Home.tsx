@@ -1,6 +1,7 @@
 import { differenceInCalendarDays, intervalToDuration } from 'date-fns'
 import { AnimatePresence, motion } from 'motion/react'
 import { useEffect, useMemo, useRef, useState } from 'react'
+import { Link } from 'react-router-dom'
 import { useSettings, useShowWelcome } from '../context'
 import { Page } from '../components/Page'
 import { PhotoWall } from '../components/PhotoWall'
@@ -10,6 +11,7 @@ import { BinaryStar } from '../components/BinaryStar'
 import { DedicationInbox, DedicationsButton } from '../components/Dedications'
 import { Games } from '../components/Games'
 import { LoveRose } from '../components/LoveRose'
+import { IconFlower } from '../components/icons'
 import { MilestoneCelebration } from '../components/MilestoneCelebration'
 import { DESKTOP, useMediaQuery } from '../hooks/useMediaQuery'
 import { formatLong, parse, toISO, todayISO } from '../lib/dates'
@@ -85,7 +87,16 @@ export function Home() {
             >
               {her_name}
             </motion.span>
-            <span className="block pl-10 text-glow italic">&amp; {his_name}</span>
+            <span className="flex items-center gap-3 pl-10 text-glow italic">
+              &amp; {his_name}
+              <Link
+                to="/fleurs"
+                aria-label="Nos fleurs"
+                className="flex h-11 w-11 items-center justify-center rounded-full bg-glow/10 not-italic text-glow ring-1 ring-glow/30 transition hover:bg-glow/20 hover:shadow-[0_0_24px_rgba(46,91,255,.5)]"
+              >
+                <IconFlower width={22} height={22} />
+              </Link>
+            </span>
           </motion.h1>
           <motion.p variants={rise} className="mt-5 text-mist">
             Ensemble depuis le {formatLong(couple_start)}

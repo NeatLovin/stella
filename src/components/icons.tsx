@@ -19,6 +19,15 @@ export const IconStar = (p: SVGProps<SVGSVGElement>) => (
   </svg>
 )
 
+export const IconFlower = (p: SVGProps<SVGSVGElement>) => (
+  <svg {...base(p)}>
+    <path d="M12 13c-2.6 0-4.6-1.9-4.6-4.3C7.4 6.2 9.6 4.6 12 3c2.4 1.6 4.6 3.2 4.6 5.7 0 2.4-2 4.3-4.6 4.3Z" />
+    <path d="M12 13c0-2 0-5.5 0-10" />
+    <path d="M12 13v8" />
+    <path d="M12 18c-1.2-2.3-3.4-3.2-5.5-3 .2 2.2 2.4 3.6 5.5 3ZM12 18c1.2-2.3 3.4-3.2 5.5-3-.2 2.2-2.4 3.6-5.5 3Z" />
+  </svg>
+)
+
 export const IconFilm = (p: SVGProps<SVGSVGElement>) => (
   <svg {...base(p)}>
     <rect x="3.5" y="9.5" width="17" height="10.5" rx="2" />

@@ -31,6 +31,8 @@ export interface AdventExtra {
   clues?: string[]
   /** Quiz */
   questions?: QuizQuestion[]
+  /** Une fleur de la collection à faire éclore depuis la case (ex. « lys ») */
+  flower?: string
 }
 
 export interface AdventDay {

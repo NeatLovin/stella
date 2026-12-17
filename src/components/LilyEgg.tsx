@@ -1,5 +1,4 @@
-// Mis de côté : le lys 3D n'est plus affiché (remplacé par la fleur « je t'aime », LoveRose).
-// Gardé pour un futur jour du calendrier ou une collection de fleurs (pas avant d'en avoir 2 visibles).
+// Le lys bleu : deuxième fleur de la collection (case du 22 décembre, puis page « Nos fleurs »).
 import { AnimatePresence, motion } from 'motion/react'
 import { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
@@ -55,7 +54,7 @@ export function LilyEgg({ open, onClose }: { open: boolean; onClose: () => void 
 }
 
 function Bloom({ onClose }: { onClose: () => void }) {
-  const { her_name, flower_message } = useSettings()
+  const { her_name, lily_message } = useSettings()
   const canvas = useRef<HTMLCanvasElement>(null)
   const lily = useRef<ReturnType<typeof startLily>>(null)
   const [failed, setFailed] = useState(false)
@@ -78,75 +77,73 @@ function Bloom({ onClose }: { onClose: () => void }) {
     }
   }, [])
 
-  const paragraphs = flower_message.split(/\n\s*\n/).filter(Boolean)
+  const paragraphs = lily_message.split(/\n\s*\n/).filter(Boolean)
 
   return (
-    <div className="flex h-full flex-col items-center px-4 pt-[max(0.75rem,env(safe-area-inset-top))] pb-[max(1rem,env(safe-area-inset-bottom))]">
-      <div className="flex w-full flex-none items-center justify-between">
-        {done && !failed ? (
-          <button
-            type="button"
-            onClick={() => {
-              setCard(false)
-              setDone(false)
-              lily.current?.restart()
-            }}
-            className="py-2 text-sm text-mist hover:text-starlight"
-          >
-            Refaire éclore
-          </button>
-        ) : (
-          <span />
-        )}
+    <div className="relative h-full w-full">
+      {/* Le lys prend tout l'écran ; boutons et carte flottent par-dessus */}
+      <div aria-hidden className="pointer-events-none absolute inset-0 bg-[radial-gradient(closest-side_at_50%_42%,rgb(46_91_255/0.22),transparent)]" />
+      <canvas
+        ref={canvas}
+        role="img"
+        aria-label="Un lys bleu fait d’étoiles, qui s’ouvre. Glisse le doigt pour le faire tourner."
+        className="absolute inset-0 block h-full w-full touch-none"
+      />
+      {failed && <p className="absolute inset-x-0 top-1/3 px-6 text-center text-5xl">🌸</p>}
+
+      <div className="pointer-events-none absolute inset-x-0 top-0 flex items-center justify-between px-4 pt-[max(0.75rem,env(safe-area-inset-top))]">
+        <div className="pointer-events-auto">
+          {done && !failed && (
+            <button
+              type="button"
+              onClick={() => {
+                setCard(false)
+                setDone(false)
+                lily.current?.restart()
+              }}
+              className="py-2 text-sm text-mist hover:text-starlight"
+            >
+              Refaire éclore
+            </button>
+          )}
+        </div>
         <button
           type="button"
           onClick={onClose}
           aria-label="Fermer"
-          className="flex h-11 w-11 items-center justify-center rounded-full bg-white/10 text-2xl leading-none text-starlight backdrop-blur"
+          className="pointer-events-auto flex h-11 w-11 items-center justify-center rounded-full bg-white/10 text-2xl leading-none text-starlight backdrop-blur"
         >
           ×
         </button>
       </div>
 
-      <div className="relative min-h-0 w-full max-w-[40rem] flex-1">
-        {/* Halo bleu derrière la fleur */}
-        <div aria-hidden className="pointer-events-none absolute inset-0 bg-[radial-gradient(closest-side_at_50%_42%,rgb(46_91_255/0.22),transparent)]" />
-        <canvas
-          ref={canvas}
-          role="img"
-          aria-label="Un lys bleu fait d’étoiles, qui s’ouvre. Glisse le doigt pour le faire tourner."
-          className="relative block h-full w-full touch-none"
-        />
-        {failed && <p className="absolute inset-x-0 top-1/3 px-6 text-center text-5xl">🌸</p>}
-        {done && !failed && !card && (
-          <p className="pointer-events-none absolute inset-x-0 bottom-1 text-center text-xs text-mist/70">Fais-le tourner du bout du doigt</p>
-        )}
+      <div className="pointer-events-none absolute inset-x-0 bottom-0 flex flex-col items-center gap-3 px-4 pb-[max(1rem,env(safe-area-inset-bottom))]">
+        {done && !failed && !card && <p className="text-center text-xs text-mist/70">Fais-le tourner du bout du doigt</p>}
+        <AnimatePresence>
+          {done && paragraphs.length > 0 && (
+            <motion.div
+              className="pointer-events-auto w-full max-w-[34rem]"
+              initial={{ opacity: 0, y: 14 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ duration: 0.8 }}
+            >
+              {!card ? (
+                <button
+                  type="button"
+                  onClick={() => setCard(true)}
+                  className="glass mx-auto flex items-center gap-3 rounded-2xl px-6 py-4 font-display text-2xl italic shadow-[0_0_40px_rgba(46,91,255,.25)]"
+                >
+                  Pour {her_name || 'toi'} <span className="text-glow not-italic">✦</span>
+                </button>
+              ) : (
+                <div className="glass max-h-[62dvh] overflow-y-auto rounded-3xl px-5 py-4 lg:px-8 lg:py-6">
+                  <TypedMessage paragraphs={paragraphs} />
+                </div>
+              )}
+            </motion.div>
+          )}
+        </AnimatePresence>
       </div>
-
-      <AnimatePresence>
-        {done && paragraphs.length > 0 && (
-          <motion.div
-            className="mt-3 w-full max-w-[34rem] flex-none"
-            initial={{ opacity: 0, y: 14 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.8 }}
-          >
-            {!card ? (
-              <button
-                type="button"
-                onClick={() => setCard(true)}
-                className="glass mx-auto flex items-center gap-3 rounded-2xl px-6 py-4 font-display text-2xl italic shadow-[0_0_40px_rgba(46,91,255,.25)]"
-              >
-                Pour {her_name || 'toi'} <span className="text-glow not-italic">✦</span>
-              </button>
-            ) : (
-              <div className="glass max-h-[62dvh] overflow-y-auto rounded-3xl px-5 py-4 lg:px-8 lg:py-6">
-                <TypedMessage paragraphs={paragraphs} />
-              </div>
-            )}
-          </motion.div>
-        )}
-      </AnimatePresence>
     </div>
   )
 }
