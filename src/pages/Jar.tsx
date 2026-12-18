@@ -1,5 +1,6 @@
-import { AnimatePresence, motion } from 'motion/react'
-import { useEffect, useId, useMemo, useState, type FormEvent } from 'react'
+import { AnimatePresence, motion, useReducedMotion } from 'motion/react'
+import { useEffect, useId, useMemo, useRef, useState, type FormEvent } from 'react'
+import { createPortal } from 'react-dom'
 import { BottomSheet } from '../components/BottomSheet'
 import { IconHeart } from '../components/icons'
 import { ErrorNote, Page, Skeleton } from '../components/Page'
@@ -198,28 +199,98 @@ function JarContent({ reasons, author, actions }: { reasons: Reason[]; author: R
     writeBag(author, markSeen(ids, readBag(author), today.id))
   }, [ids, today.id, author])
 
+  const reduced = useReducedMotion()
+  const cardRef = useRef<HTMLDivElement>(null)
+  const jarRef = useRef<HTMLSpanElement>(null)
+  const busy = useRef(false)
+  const timers = useRef<number[]>([])
+  useEffect(() => () => timers.current.forEach(clearTimeout), [])
+  const later = (ms: number, f: () => void) => timers.current.push(window.setTimeout(f, ms))
+
   const [shake, setShake] = useState(0)
+  const [lidOpen, setLidOpen] = useState(false)
+  const [glow, setGlow] = useState(0)
+  const [hidden, setHidden] = useState(false)
+  const [flight, setFlight] = useState<Flight | null>(null)
+  const [dropDelay, setDropDelay] = useState(0)
+  const [added, setAdded] = useState(0)
+
+  // Le haut du bocal (là où sortent et entrent les papiers) et le centre de la carte
+  const mouth = (): Point => {
+    const r = jarRef.current?.getBoundingClientRect()
+    return r ? { x: r.left + r.width / 2, y: r.top + r.height * 0.22 } : { x: innerWidth / 2, y: innerHeight * 0.7 }
+  }
+  const cardCenter = (): Point => {
+    const r = cardRef.current?.getBoundingClientRect()
+    return r ? { x: r.left + r.width / 2, y: r.top + r.height / 2 } : { x: innerWidth / 2, y: innerHeight * 0.3 }
+  }
+
+  /** Piocher : le bocal tremble, le couvercle s'ouvre, un papier s'envole et se déplie en carte. */
   const draw = () => {
-    if (reasons.length < 2) return
-    setShake((n) => n + 1)
+    if (reasons.length < 2 || busy.current) return
     const { id, state } = drawFromBag(ids, readBag(author))
     writeBag(author, state)
-    setCurrentId(id)
+    setShake((n) => n + 1)
+    navigator.vibrate?.(12)
+    if (reduced) {
+      setCurrentId(id)
+      return
+    }
+    busy.current = true
+    setLidOpen(true)
+    setHidden(true)
+    later(260, () => setFlight({ from: mouth(), to: cardCenter(), dir: 'up', author }))
+    later(260 + 620, () => {
+      setCurrentId(id)
+      setHidden(false)
+      setFlight(null)
+    })
+    later(260 + 900, () => {
+      setLidOpen(false)
+      busy.current = false
+    })
+  }
+
+  /** Ajouter : le mot se plie, file dans le bocal, le couvercle se referme et le bocal s'illumine. */
+  const add = async (text: string) => {
+    if (reduced) return actions.add(text)
+    setDropDelay(1.05)
+    await actions.add(text)
+    busy.current = true
+    later(180, () => {
+      setLidOpen(true)
+      setFlight({ from: { x: innerWidth / 2, y: innerHeight * 0.45 }, to: mouth(), dir: 'down', author, text })
+    })
+    later(180 + 900, () => {
+      setFlight(null)
+      setGlow((n) => n + 1)
+      setAdded((n) => n + 1)
+    })
+    later(180 + 1250, () => {
+      setLidOpen(false)
+      busy.current = false
+    })
+    later(180 + 2000, () => setDropDelay(0))
   }
 
   const isToday = current.id === today.id
 
   return (
     <div className="flex flex-col items-center lg:grid lg:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)] lg:items-center lg:gap-16 xl:gap-24">
-      <div className="min-h-48 w-full [perspective:900px] lg:flex lg:min-h-[20rem] lg:items-center">
+      <motion.div
+        ref={cardRef}
+        className="min-h-48 w-full [perspective:900px] lg:flex lg:min-h-[20rem] lg:items-center"
+        animate={hidden ? { opacity: 0, scale: 0.94, y: 10 } : { opacity: 1, scale: 1, y: 0 }}
+        transition={{ duration: hidden ? 0.22 : 0.01 }}
+      >
         <AnimatePresence mode="wait">
           <motion.figure
             key={current.id + (isToday ? '-today' : '')}
             className="relative w-full origin-top rounded-[1.25rem] border border-glow/20 bg-starlight/[0.04] px-5 py-6 lg:mx-auto lg:max-w-[36rem] lg:rounded-[1.5rem] lg:px-9 lg:py-8 shadow-[0_0_50px_rgb(46_91_255/0.15)] backdrop-blur-sm"
-            initial={{ rotateX: -80, opacity: 0, y: -10 }}
-            animate={{ rotateX: 0, opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: 8, transition: { duration: 0.15 } }}
-            transition={{ type: 'spring', damping: 18, stiffness: 140 }}
+            initial={{ rotateX: -90, scaleY: 0.35, opacity: 0, y: -6 }}
+            animate={{ rotateX: 0, scaleY: 1, opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: 8, transition: { duration: 0.12 } }}
+            transition={{ type: 'spring', damping: 16, stiffness: 150 }}
           >
             <figcaption className="font-display pr-10 text-lg text-glow italic lg:text-xl">
               {isToday ? 'La raison du jour' : 'Une autre raison'}
@@ -230,7 +301,7 @@ function JarContent({ reasons, author, actions }: { reasons: Reason[]; author: R
             </blockquote>
           </motion.figure>
         </AnimatePresence>
-      </div>
+      </motion.div>
 
       <button
         type="button"
@@ -240,12 +311,28 @@ function JarContent({ reasons, author, actions }: { reasons: Reason[]; author: R
         aria-label="Tirer une autre raison"
       >
         <motion.span
+          ref={jarRef}
           key={shake}
-          className="block origin-bottom"
+          className="relative block origin-bottom"
           animate={shake ? { rotate: [0, -7, 6, -4, 2, 0], y: [0, -6, 0, -2, 0] } : undefined}
           transition={{ duration: 0.55, ease: 'easeInOut' }}
         >
-          <JarArt count={reasons.length} author={author} />
+          <JarArt count={reasons.length} author={author} lidOpen={lidOpen} glow={glow} dropDelay={dropDelay} />
+          <AnimatePresence>
+            {added > 0 && glow === added && (
+              <motion.span
+                key={added}
+                aria-hidden
+                className="font-display pointer-events-none absolute inset-x-0 -top-2 text-center text-lg text-glow italic"
+                initial={{ opacity: 0, y: 8 }}
+                animate={{ opacity: [0, 1, 1, 0], y: -26 }}
+                transition={{ duration: 1.8, ease: EASE_OUT }}
+                onAnimationComplete={() => setAdded(0)}
+              >
+                +1 ✦
+              </motion.span>
+            )}
+          </AnimatePresence>
         </motion.span>
         <span className="btn-ghost mt-5">Tirer une autre raison</span>
       </button>
@@ -291,7 +378,8 @@ function JarContent({ reasons, author, actions }: { reasons: Reason[]; author: R
         )}
       </div>
 
-      <ReasonEditor open={writing} onClose={() => setWriting(false)} onSave={actions.add} />
+      <ReasonEditor open={writing} onClose={() => setWriting(false)} onSave={add} />
+      {flight && <PaperFlight flight={flight} />}
       <ManageReasons
         open={managing}
         onClose={() => setManaging(false)}
@@ -368,7 +456,19 @@ const PAPERS: Record<ReasonAuthor, string[]> = {
   her: ['#FF9BBE', '#FFD98A', '#F4F6FF', '#C9B6FF'],
 }
 
-function JarArt({ count, author }: { count: number; author: ReasonAuthor }) {
+function JarArt({
+  count,
+  author,
+  lidOpen = false,
+  glow = 0,
+  dropDelay = 0,
+}: {
+  count: number
+  author: ReasonAuthor
+  lidOpen?: boolean
+  glow?: number
+  dropDelay?: number
+}) {
   const papers = useMemo(() => {
     const rand = rng(7)
     const n = Math.min(count, 60)
@@ -382,9 +482,14 @@ function JarArt({ count, author }: { count: number; author: ReasonAuthor }) {
       }
     })
   }, [count, author])
+  // Les papiers déjà là au premier affichage ne tombent pas ; seuls les nouveaux tombent dans le bocal
+  const shown = useRef(papers.length)
+  useEffect(() => {
+    shown.current = Math.max(shown.current, papers.length)
+  }, [papers.length])
 
   return (
-    <svg viewBox="0 0 160 230" className="h-48 w-auto lg:h-80 transition-transform duration-300 group-active:-rotate-6" aria-hidden>
+    <svg viewBox="0 0 160 230" className="h-48 w-auto overflow-visible lg:h-80 transition-transform duration-300 group-active:-rotate-6" aria-hidden>
       <defs>
         <clipPath id="jar-body">
           <path d="M40 58c-14 8-22 22-22 40v100c0 10 8 18 18 18h88c10 0 18-8 18-18V98c0-18-8-32-22-40Z" />
@@ -392,17 +497,23 @@ function JarArt({ count, author }: { count: number; author: ReasonAuthor }) {
       </defs>
       <g clipPath="url(#jar-body)">
         {papers.map((p, i) => (
-          <rect
+          <motion.g
             key={i}
-            x={p.x - 6}
-            y={p.y - 4}
-            width="12"
-            height="8"
-            rx="1.5"
-            fill={p.c}
-            opacity="0.85"
-            transform={`rotate(${p.r} ${p.x} ${p.y})`}
-          />
+            initial={i >= shown.current ? { y: -150, opacity: 0, rotate: 0 } : false}
+            animate={{ y: 0, opacity: 1 }}
+            transition={{ type: 'spring', damping: 11, stiffness: 120, delay: dropDelay }}
+          >
+            <rect
+              x={p.x - 6}
+              y={p.y - 4}
+              width="12"
+              height="8"
+              rx="1.5"
+              fill={p.c}
+              opacity="0.85"
+              transform={`rotate(${p.r} ${p.x} ${p.y})`}
+            />
+          </motion.g>
         ))}
       </g>
       <path
@@ -412,9 +523,105 @@ function JarArt({ count, author }: { count: number; author: ReasonAuthor }) {
         strokeOpacity="0.7"
         strokeWidth="2"
       />
-      <rect x="44" y="30" width="72" height="28" rx="6" fill="#18225A" stroke="#7DA2FF" strokeOpacity="0.7" strokeWidth="2" />
+      {/* Le bocal s'illumine quand une raison y entre */}
+      {glow > 0 && (
+        <motion.path
+          key={glow}
+          d="M40 58c-14 8-22 22-22 40v100c0 10 8 18 18 18h88c10 0 18-8 18-18V98c0-18-8-32-22-40"
+          fill="rgb(125 162 255 / 0.35)"
+          stroke="#F4F6FF"
+          strokeWidth="3"
+          initial={{ opacity: 0 }}
+          animate={{ opacity: [0, 0.9, 0] }}
+          transition={{ duration: 1.1, ease: 'easeOut' }}
+          style={{ filter: 'drop-shadow(0 0 10px rgb(46 91 255 / 0.9))' }}
+        />
+      )}
+      {/* Couvercle sur charnière (côté gauche) */}
+      <motion.rect
+        x="44"
+        y="30"
+        width="72"
+        height="28"
+        rx="6"
+        fill="#18225A"
+        stroke="#7DA2FF"
+        strokeOpacity="0.7"
+        strokeWidth="2"
+        style={{ originX: 0, originY: 1 }}
+        animate={{ rotate: lidOpen ? -32 : 0 }}
+        transition={lidOpen ? { type: 'spring', damping: 12, stiffness: 220 } : { type: 'spring', damping: 9, stiffness: 260 }}
+      />
       <path d="M36 100c0-12 4-20 12-26" stroke="#F4F6FF" strokeOpacity="0.35" strokeWidth="3" strokeLinecap="round" fill="none" />
     </svg>
+  )
+}
+
+type Point = { x: number; y: number }
+interface Flight {
+  from: Point
+  to: Point
+  dir: 'up' | 'down'
+  author: ReasonAuthor
+  text?: string
+}
+
+/** Le petit papier qui vole entre le bocal et la carte (vers le haut quand on pioche, vers le bas quand on ajoute). */
+function PaperFlight({ flight }: { flight: Flight }) {
+  const { from, to, dir, author, text } = flight
+  const dx = to.x - from.x
+  const dy = to.y - from.y
+  const arc = Math.min(120, Math.abs(dy) * 0.35 + 40)
+  const up = dir === 'up'
+  const color = PAPERS[author][0]
+  // Quelques éclats d'étoile qui s'échappent du bocal
+  const sparks = useMemo(() => Array.from({ length: 9 }, (_, i) => ({ a: -Math.PI / 2 + (i - 4) * 0.28, d: 40 + (i % 3) * 22 })), [])
+
+  return createPortal(
+    <div className="pointer-events-none fixed inset-0 z-[70]" aria-hidden>
+      <motion.div
+        className="absolute h-0 w-0"
+        style={{ left: from.x, top: from.y }}
+        initial={{ x: 0, y: 0, scale: up ? 0.12 : 1, rotate: up ? -25 : 0, opacity: up ? 0 : 1 }}
+        animate={{
+          x: [0, dx * 0.45, dx],
+          y: [0, dy * 0.5 - arc, dy],
+          scale: up ? [0.12, 0.55, 1] : [1, 0.5, 0.06],
+          rotate: up ? [-25, 12, 0] : [0, -18, 30],
+          opacity: up ? [0, 1, 1] : [1, 1, 0.7],
+        }}
+        transition={{ duration: up ? 0.62 : 0.9, ease: [0.45, 0, 0.25, 1], times: [0, 0.55, 1] }}
+      >
+        <div
+          className="absolute top-0 left-0 -translate-x-1/2 -translate-y-1/2 rounded-xl px-4 py-3 shadow-[0_0_30px_rgb(46_91_255/0.6)]"
+          style={{ background: color, width: 230 }}
+        >
+          {text ? (
+            <p className="font-display line-clamp-3 text-[1.05rem] leading-snug text-night">{text}</p>
+          ) : (
+            <div className="space-y-1.5 py-1">
+              <div className="h-1.5 w-11/12 rounded-full bg-night/25" />
+              <div className="h-1.5 w-9/12 rounded-full bg-night/25" />
+              <div className="h-1.5 w-10/12 rounded-full bg-night/25" />
+            </div>
+          )}
+        </div>
+      </motion.div>
+      {up &&
+        sparks.map((sp, i) => (
+          <motion.span
+            key={i}
+            className="absolute text-glow"
+            style={{ left: from.x, top: from.y, fontSize: 10 + (i % 3) * 4 }}
+            initial={{ x: 0, y: 0, opacity: 0, scale: 0.4 }}
+            animate={{ x: Math.cos(sp.a) * sp.d, y: Math.sin(sp.a) * sp.d, opacity: [0, 1, 0], scale: 1 }}
+            transition={{ duration: 0.7, delay: 0.02 * i, ease: 'easeOut' }}
+          >
+            ✦
+          </motion.span>
+        ))}
+    </div>,
+    document.body,
   )
 }
 
