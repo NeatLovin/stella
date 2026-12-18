@@ -283,13 +283,14 @@ function JarContent({ reasons, author, actions }: { reasons: Reason[]; author: R
         animate={hidden ? { opacity: 0, scale: 0.94, y: 10 } : { opacity: 1, scale: 1, y: 0 }}
         transition={{ duration: hidden ? 0.22 : 0.01 }}
       >
-        <AnimatePresence mode="wait">
+        {/* popLayout + sortie instantanée : l'ancienne raison disparaît d'un coup, la nouvelle se déplie à sa place */}
+        <AnimatePresence mode="popLayout" initial={false}>
           <motion.figure
             key={current.id + (isToday ? '-today' : '')}
             className="relative w-full origin-top rounded-[1.25rem] border border-glow/20 bg-starlight/[0.04] px-5 py-6 lg:mx-auto lg:max-w-[36rem] lg:rounded-[1.5rem] lg:px-9 lg:py-8 shadow-[0_0_50px_rgb(46_91_255/0.15)] backdrop-blur-sm"
             initial={{ rotateX: -90, scaleY: 0.35, opacity: 0, y: -6 }}
             animate={{ rotateX: 0, scaleY: 1, opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: 8, transition: { duration: 0.12 } }}
+            exit={{ opacity: 0, transition: { duration: 0 } }}
             transition={{ type: 'spring', damping: 16, stiffness: 150 }}
           >
             <figcaption className="font-display pr-10 text-lg text-glow italic lg:text-xl">
