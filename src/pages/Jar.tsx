@@ -214,6 +214,10 @@ function JarContent({ reasons, author, actions }: { reasons: Reason[]; author: R
   const [flight, setFlight] = useState<Flight | null>(null)
   const [dropDelay, setDropDelay] = useState(0)
   const [added, setAdded] = useState(0)
+  // Écart entre le haut du bocal et la carte : la vraie carte part de là et vole jusqu'à sa place
+  const [launch, setLaunch] = useState<{ dx: number; dy: number } | null>(null)
+  const [draws, setDraws] = useState(0)
+  const figRef = useRef<HTMLElement>(null)
 
   // Le haut du bocal (là où sortent et entrent les papiers) et le centre de la carte
   const mouth = (): Point => {
@@ -239,13 +243,21 @@ function JarContent({ reasons, author, actions }: { reasons: Reason[]; author: R
     busy.current = true
     setLidOpen(true)
     setHidden(true)
-    later(260, () => setFlight({ from: mouth(), to: cardCenter(), dir: 'up', author }))
-    later(260 + 620, () => {
+    later(240, () => {
+      const m = mouth()
+      const r = figRef.current?.getBoundingClientRect()
+      const c = r ? { x: r.left + r.width / 2, y: r.top + r.height / 2 } : cardCenter()
+      setFlight({ from: m, to: c, dir: 'up', author })
+      setLaunch({ dx: m.x - c.x, dy: m.y - c.y })
+      setDraws((n) => n + 1)
       setCurrentId(id)
       setHidden(false)
-      setFlight(null)
     })
-    later(260 + 900, () => {
+    later(240 + 850, () => {
+      setFlight(null)
+      setLaunch(null)
+    })
+    later(240 + 950, () => {
       setLidOpen(false)
       busy.current = false
     })
@@ -281,17 +293,38 @@ function JarContent({ reasons, author, actions }: { reasons: Reason[]; author: R
         ref={cardRef}
         className="min-h-48 w-full [perspective:900px] lg:flex lg:min-h-[20rem] lg:items-center"
         animate={hidden ? { opacity: 0, scale: 0.94, y: 10 } : { opacity: 1, scale: 1, y: 0 }}
-        transition={{ duration: hidden ? 0.22 : 0.01 }}
+        transition={{ duration: hidden ? 0.2 : 0 }}
       >
         {/* popLayout + sortie instantanée : l'ancienne raison disparaît d'un coup, la nouvelle se déplie à sa place */}
         <AnimatePresence mode="popLayout" initial={false}>
           <motion.figure
-            key={current.id + (isToday ? '-today' : '')}
-            className="relative w-full origin-top rounded-[1.25rem] border border-glow/20 bg-starlight/[0.04] px-5 py-6 lg:mx-auto lg:max-w-[36rem] lg:rounded-[1.5rem] lg:px-9 lg:py-8 shadow-[0_0_50px_rgb(46_91_255/0.15)] backdrop-blur-sm"
-            initial={{ rotateX: -90, scaleY: 0.35, opacity: 0, y: -6 }}
-            animate={{ rotateX: 0, scaleY: 1, opacity: 1, y: 0 }}
+            ref={figRef}
+            key={`${current.id}${isToday ? '-today' : ''}-${draws}`}
+            style={{ transformOrigin: launch ? '50% 50%' : '50% 0%', zIndex: launch ? 30 : undefined }}
+            className="relative w-full rounded-[1.25rem] border border-glow/20 bg-starlight/[0.04] px-5 py-6 lg:mx-auto lg:max-w-[36rem] lg:rounded-[1.5rem] lg:px-9 lg:py-8 shadow-[0_0_50px_rgb(46_91_255/0.15)] backdrop-blur-sm"
+            initial={
+              launch
+                ? { x: launch.dx, y: launch.dy, scale: 0.1, rotate: -16, opacity: 0 }
+                : { rotateX: -90, scaleY: 0.35, opacity: 0, y: -6 }
+            }
+            animate={
+              launch
+                ? {
+                    // Le billet sort du bocal, monte en arc en grandissant, puis se pose à sa place
+                    x: [launch.dx, launch.dx * 0.45, 0],
+                    y: [launch.dy, launch.dy * 0.5 - Math.min(110, Math.abs(launch.dy) * 0.3 + 40), 0],
+                    scale: [0.1, 0.55, 1],
+                    rotate: [-16, 7, 0],
+                    opacity: [0, 1, 1],
+                  }
+                : { rotateX: 0, scaleY: 1, opacity: 1, y: 0 }
+            }
             exit={{ opacity: 0, transition: { duration: 0 } }}
-            transition={{ type: 'spring', damping: 16, stiffness: 150 }}
+            transition={
+              launch
+                ? { duration: 0.8, ease: [0.45, 0, 0.25, 1], times: [0, 0.55, 1] }
+                : { type: 'spring', damping: 16, stiffness: 150 }
+            }
           >
             <figcaption className="font-display pr-10 text-lg text-glow italic lg:text-xl">
               {isToday ? 'La raison du jour' : 'Une autre raison'}
@@ -580,7 +613,8 @@ function PaperFlight({ flight }: { flight: Flight }) {
 
   return createPortal(
     <div className="pointer-events-none fixed inset-0 z-[70]" aria-hidden>
-      <motion.div
+      {!up && (
+        <motion.div
         className="absolute h-0 w-0"
         style={{ left: from.x, top: from.y }}
         initial={{ x: 0, y: 0, scale: up ? 0.12 : 1, rotate: up ? -25 : 0, opacity: up ? 0 : 1 }}
@@ -607,7 +641,8 @@ function PaperFlight({ flight }: { flight: Flight }) {
             </div>
           )}
         </div>
-      </motion.div>
+        </motion.div>
+      )}
       {up &&
         sparks.map((sp, i) => (
           <motion.span
