@@ -1,5 +1,6 @@
 import { motion } from 'motion/react'
 import { useState } from 'react'
+import { GlaieulFlower } from '../components/GlaieulFlower'
 import { LilyEgg } from '../components/LilyEgg'
 import { LoveRose } from '../components/LoveRose'
 import { Page } from '../components/Page'
@@ -40,6 +41,7 @@ export function Flowers() {
       </ul>
 
       <LoveRose open={open === 'jetaime'} onClose={() => setOpen(null)} />
+      <GlaieulFlower open={open === 'glaieul'} onClose={() => setOpen(null)} />
       <LilyEgg open={open === 'lys'} onClose={() => setOpen(null)} />
     </Page>
   )

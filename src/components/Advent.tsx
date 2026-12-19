@@ -26,6 +26,7 @@ import { formatLong, todayISO } from '../lib/dates'
 import { letterboxdUrl, posterUrl, type Film } from '../lib/films'
 import { EASE_OUT, SPRING, SPRING_POP } from '../lib/motion'
 import { DenyRun } from './DenyRun'
+import { GlaieulFlower } from './GlaieulFlower'
 import { LilyEgg } from './LilyEgg'
 import { JudeShoot } from './JudeShoot'
 
@@ -889,20 +890,24 @@ function DayContent({
         </div>
       )
     default:
-      return x.flower === 'lys' ? <FlowerReveal day={day} /> : <Prose text={day.body} big />
+      return x.flower === 'lys' || x.flower === 'glaieul' ? <FlowerReveal day={day} flower={x.flower} /> : <Prose text={day.body} big />
   }
 }
 
-/** Case qui fait éclore une fleur de la collection (le lys) directement depuis le calendrier. */
-function FlowerReveal({ day }: { day: AdventDay }) {
+/** Case qui fait éclore une fleur de la collection (glaïeul ou lys) directement depuis le calendrier. */
+function FlowerReveal({ day, flower }: { day: AdventDay; flower: 'lys' | 'glaieul' }) {
   const [open, setOpen] = useState(false)
   return (
     <div className="space-y-6">
       <Prose text={day.body} big />
       <button type="button" className="btn-primary" onClick={() => setOpen(true)}>
-        🪷 Faire éclore
+        {flower === 'glaieul' ? '🌷' : '🪷'} Faire éclore
       </button>
-      <LilyEgg open={open} onClose={() => setOpen(false)} />
+      {flower === 'glaieul' ? (
+        <GlaieulFlower open={open} onClose={() => setOpen(false)} />
+      ) : (
+        <LilyEgg open={open} onClose={() => setOpen(false)} />
+      )}
     </div>
   )
 }
