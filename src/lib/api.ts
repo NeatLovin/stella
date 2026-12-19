@@ -16,6 +16,8 @@ export interface Settings {
   flower_message: string
   /** Message de la carte du lys (paragraphes séparés par une ligne vide) */
   lily_message: string
+  /** Message de la carte du glaïeul (paragraphes séparés par une ligne vide) */
+  glaieul_message: string
   /** Calendrier de l'Avent visible (réglage « advent_live » = « oui ») ; caché tant qu'il n'est pas lancé */
   advent_live: boolean
 }
@@ -192,6 +194,7 @@ function createSupabaseApi(): Api {
         welcome: map.welcome ?? '',
         flower_message: map.flower_message ?? '',
         lily_message: map.lily_message ?? '',
+        glaieul_message: map.glaieul_message ?? '',
         advent_live: map.advent_live?.trim().toLowerCase() === 'oui',
       }
     },
