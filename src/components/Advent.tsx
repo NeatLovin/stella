@@ -1279,8 +1279,7 @@ function parseWishes(raw?: string | null): Wishes {
 function Wish({ day, state, onPatch }: { day: AdventDay; state?: AdventState; onPatch: (p: Partial<AdventState>) => Promise<void> }) {
   const { her_name, his_name } = useSettings()
   const [me, setMe] = useState<ReasonAuthor | null>(() => readMe())
-  const [text, setText] = useState('')
-  const [busy, setBusy] = useState(false)
+  const [writing, setWriting] = useState(false)
   const year = Number(day.date.slice(0, 4))
   const reveal = todayISO() >= `${year}-12-31`
   const wishes = parseWishes(state?.answer)
@@ -1350,37 +1349,113 @@ function Wish({ day, state, onPatch }: { day: AdventDay; state?: AdventState; on
       </div>
     )
   }
+  const seal = async (value: string) => {
+    // On relit les vœux déjà scellés juste avant d'écrire, pour ne jamais effacer celui de l'autre
+    const fresh = await api
+      .getAdventState(year)
+      .then((all) => all.find((x) => x.date === day.date)?.answer)
+      .catch(() => state?.answer)
+    await onPatch({ answer: JSON.stringify({ ...parseWishes(fresh ?? state?.answer), [me]: value }) })
+  }
+
   return (
     <div className="space-y-4">
       <Prose text={day.body} />
-      <textarea
-        className="field min-h-28"
-        maxLength={800}
-        placeholder={`Ton vœu pour ${year + 1}…`}
-        value={text}
-        onChange={(e) => setText(e.target.value)}
-      />
-      <button
-        type="button"
-        className="btn-primary"
-        disabled={busy || !text.trim()}
-        onClick={async () => {
-          setBusy(true)
-          try {
-            // On relit les vœux déjà scellés juste avant d'écrire, pour ne jamais effacer celui de l'autre
-            const fresh = await api
-              .getAdventState(year)
-              .then((all) => all.find((x) => x.date === day.date)?.answer)
-              .catch(() => state?.answer)
-            await onPatch({ answer: JSON.stringify({ ...parseWishes(fresh ?? state?.answer), [me]: text.trim() }) })
-          } finally {
-            setBusy(false)
-          }
-        }}
-      >
-        Sceller mon vœu ✦
+      <button type="button" className="btn-primary" onClick={() => setWriting(true)}>
+        Écrire mon vœu ✍️
       </button>
       <p className="text-sm text-mist">{otherStatus}</p>
+      <WishEditor open={writing} year={year} onClose={() => setWriting(false)} onSeal={seal} />
     </div>
+  )
+}
+
+/**
+ * Éditeur plein écran pour le vœu, hors de la fiche floutée du calendrier :
+ * sur iPhone, un champ texte dans un bloc avec flou d'arrière-plan bugue (curseur, copier-coller, correction).
+ */
+function WishEditor({
+  open,
+  year,
+  onClose,
+  onSeal,
+}: {
+  open: boolean
+  year: number
+  onClose: () => void
+  onSeal: (text: string) => Promise<void>
+}) {
+  const root = useRef<HTMLDivElement>(null)
+  useDialog(open, root, onClose)
+  const [text, setText] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [err, setErr] = useState<string | null>(null)
+
+  return createPortal(
+    <AnimatePresence>
+      {open && (
+        <motion.div
+          ref={root}
+          role="dialog"
+          aria-modal
+          aria-label="Écrire mon vœu"
+          tabIndex={-1}
+          className="fixed inset-0 z-[75] flex h-[100dvh] flex-col bg-night px-5 pt-[max(0.75rem,env(safe-area-inset-top))] pb-[max(1rem,env(safe-area-inset-bottom))] outline-none"
+          initial={{ opacity: 0 }}
+          animate={{ opacity: 1 }}
+          exit={{ opacity: 0 }}
+        >
+          <div className="flex items-center justify-between">
+            <p className="text-[0.68rem] tracking-[0.42em] text-gold/90 uppercase">✦ Mon vœu pour {year + 1}</p>
+            <button
+              type="button"
+              onClick={onClose}
+              aria-label="Fermer"
+              className="flex h-11 w-11 items-center justify-center rounded-full text-2xl leading-none text-mist"
+            >
+              ×
+            </button>
+          </div>
+          <textarea
+            data-autofocus
+            value={text}
+            onChange={(e) => setText(e.target.value)}
+            maxLength={1200}
+            autoCapitalize="sentences"
+            spellCheck
+            placeholder={`Ton vœu pour ${year + 1}…`}
+            className="font-display mt-3 min-h-0 w-full flex-1 resize-none rounded-2xl border border-glow/25 bg-starlight/[0.04] px-4 py-3 text-[1.2rem] leading-snug text-starlight placeholder:text-mist/60 focus:border-glow focus:outline-none"
+          />
+          {err && (
+            <p role="alert" className="mt-2 text-sm text-rose">
+              Impossible de sceller : {err}
+            </p>
+          )}
+          <div className="mt-3 flex items-center justify-between gap-3">
+            <span className="text-xs text-mist tabular-nums">{text.length} / 1200</span>
+            <button
+              type="button"
+              className="btn-primary disabled:opacity-50"
+              disabled={busy || !text.trim()}
+              onClick={async () => {
+                setBusy(true)
+                setErr(null)
+                try {
+                  await onSeal(text.trim())
+                  onClose()
+                } catch (x) {
+                  setErr(x instanceof Error ? x.message : String(x))
+                } finally {
+                  setBusy(false)
+                }
+              }}
+            >
+              {busy ? 'Scellement…' : 'Sceller mon vœu ✦'}
+            </button>
+          </div>
+        </motion.div>
+      )}
+    </AnimatePresence>,
+    document.body,
   )
 }
