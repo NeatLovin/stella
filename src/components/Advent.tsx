@@ -174,12 +174,17 @@ export function AdventCalendar({ open, onClose }: { open: boolean; onClose: () =
 
   const stars = useMemo(treeLayout, [])
   const lines = useMemo(() => treeLines(stars), [stars])
+  const decor = useMemo(treeDecor, [])
   const stateOf = (date: string) => data?.state.find((s) => s.date === date)
   const openedCount = stars.filter((s) => stateOf(adventDate(year, s.day))?.opened_at).length
   const allLit = openedCount === DAYS || today >= adventDate(year, 24)
   // Les bons des étoiles déjà ouvertes (jamais ceux d'une étoile pas encore touchée)
   const myCoupons = (data?.days ?? []).filter((d) => d.kind === 'bon' && stateOf(d.date)?.opened_at).sort((a, b) => a.date.localeCompare(b.date))
   const unusedCoupons = myCoupons.filter((d) => !stateOf(d.date)?.used_at).length
+  const todayDay = today.slice(0, 7) === `${year}-12` && Number(today.slice(8, 10)) <= DAYS ? Number(today.slice(8, 10)) : null
+  const todayContent = todayDay ? data?.days.find((d) => d.date === adventDate(year, todayDay)) : undefined
+  const todayOpened = todayDay ? Boolean(stateOf(adventDate(year, todayDay))?.opened_at) : false
+  const todayStarEl = () => document.querySelector(`[data-advent-day="${todayDay}"]`) ?? undefined
 
   const patchState = async (date: string, patch: Partial<Omit<AdventState, 'date'>>) => {
     setData((d) => {
@@ -276,9 +281,23 @@ export function AdventCalendar({ open, onClose }: { open: boolean; onClose: () =
                 </button>
               </div>
             </div>
-            <div className="mt-1 flex items-center justify-between gap-3">
+            <div className="mt-2 flex items-center gap-3">
+              <span className="flex-none rounded-full border border-gold/35 bg-gold/[0.07] px-2.5 py-1 text-xs text-gold">{countdown(today, year)}</span>
+              <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-white/[0.07]" aria-hidden>
+                <motion.div
+                  className="h-full rounded-full bg-gradient-to-r from-glow via-[#a9c2ff] to-gold shadow-[0_0_12px_rgb(255_217_138/0.6)]"
+                  initial={{ width: 0 }}
+                  animate={{ width: `${(openedCount / DAYS) * 100}%` }}
+                  transition={{ duration: 1.1, ease: EASE_OUT, delay: 0.2 }}
+                />
+              </div>
+              <span className="flex-none text-xs text-mist tabular-nums">
+                {openedCount}/{DAYS}
+              </span>
+            </div>
+            <div className="mt-2 flex items-center justify-between gap-3">
               <p className="text-sm text-mist">
-                {openedCount} étoile{openedCount > 1 ? 's' : ''} allumée{openedCount > 1 ? 's' : ''} sur {DAYS}. Touche l’étoile du jour.
+                {openedCount} étoile{openedCount > 1 ? 's' : ''} allumée{openedCount > 1 ? 's' : ''}. Touche l’étoile du jour.
               </p>
               {myCoupons.length > 0 && (
                 <button
@@ -300,6 +319,11 @@ export function AdventCalendar({ open, onClose }: { open: boolean; onClose: () =
 
             {/* Le sapin-constellation */}
             <div className="relative flex min-h-0 flex-1 items-center justify-center py-2">
+              {/* Halo d'aurore derrière le sapin */}
+              <div
+                aria-hidden
+                className="pointer-events-none absolute inset-x-[-20%] top-[8%] bottom-[5%] [mask-image:radial-gradient(ellipse_at_center,black_40%,transparent_72%)] bg-[radial-gradient(ellipse_at_50%_35%,rgb(46_91_255/0.22),transparent_60%),radial-gradient(ellipse_at_30%_75%,rgb(167_120_255/0.12),transparent_55%),radial-gradient(ellipse_at_72%_70%,rgb(255_217_138/0.08),transparent_50%)]"
+              />
               {error ? (
                 <p className="text-center text-rose">{error}</p>
               ) : (
@@ -319,6 +343,70 @@ export function AdventCalendar({ open, onClose }: { open: boolean; onClose: () =
                       <stop offset="100%" stopColor="#7da2ff" stopOpacity="0" />
                     </radialGradient>
                   </defs>
+                  {/* Ciel étoilé qui scintille */}
+                  <g aria-hidden>
+                    {decor.sky.map((d, i) => (
+                      <circle
+                        key={i}
+                        cx={d.x}
+                        cy={d.y}
+                        r={d.r}
+                        fill="#f4f6ff"
+                        className="advent-twinkle"
+                        style={{ animationDelay: `${d.delay}s`, animationDuration: `${d.dur}s`, opacity: d.o }}
+                      />
+                    ))}
+                  </g>
+                  {/* Guirlandes lumineuses */}
+                  <g aria-hidden>
+                    {decor.garlands.map((g, i) => (
+                      <g key={i}>
+                        <motion.path
+                          d={g.d}
+                          fill="none"
+                          stroke="#ffd98a"
+                          strokeOpacity={0.22}
+                          strokeWidth={0.7}
+                          initial={{ pathLength: 0 }}
+                          animate={{ pathLength: 1 }}
+                          transition={{ duration: 1.1, delay: 0.5 + i * 0.15, ease: EASE_OUT }}
+                        />
+                        {g.lights.map((l, j) => (
+                          <circle
+                            key={j}
+                            cx={l.x}
+                            cy={l.y}
+                            r={1.7}
+                            fill={l.c}
+                            className="advent-twinkle"
+                            style={{ animationDelay: `${l.delay}s`, filter: `drop-shadow(0 0 2px ${l.c})` }}
+                          />
+                        ))}
+                      </g>
+                    ))}
+                  </g>
+                  {/* Cadeaux au pied du sapin */}
+                  <g aria-hidden>
+                    {decor.gifts.map((g, i) => (
+                      <motion.g
+                        key={i}
+                        initial={{ opacity: 0, y: 8 }}
+                        animate={{ opacity: 1, y: 0 }}
+                        transition={{ ...SPRING_POP, delay: 0.9 + i * 0.12 }}
+                      >
+                        <rect x={g.x} y={g.y} width={g.w} height={g.h} rx={2} fill={g.c} fillOpacity={0.22} stroke={g.c} strokeOpacity={0.8} strokeWidth={0.8} />
+                        <rect x={g.x + g.w / 2 - 1.2} y={g.y} width={2.4} height={g.h} fill={g.r} fillOpacity={0.85} />
+                        <rect x={g.x} y={g.y + g.h * 0.38} width={g.w} height={2.2} fill={g.r} fillOpacity={0.85} />
+                        <path
+                          d={`M${g.x + g.w / 2} ${g.y} c-5 -7 -11 -2 -6 1 M${g.x + g.w / 2} ${g.y} c5 -7 11 -2 6 1`}
+                          fill="none"
+                          stroke={g.r}
+                          strokeWidth={1.3}
+                          strokeLinecap="round"
+                        />
+                      </motion.g>
+                    ))}
+                  </g>
                   {lines.map(([x1, y1, x2, y2], i) => (
                     <motion.line
                       key={i}
@@ -369,6 +457,7 @@ export function AdventCalendar({ open, onClose }: { open: boolean; onClose: () =
                         aria-label={`${s.day} décembre${done ? ', déjà ouverte' : unlocked ? ', à ouvrir' : ', pas encore'}`}
                         onClick={(e) => !reveal && tapStar(s.day, e.currentTarget)}
                         onKeyDown={(e) => (e.key === 'Enter' || e.key === ' ') && (e.preventDefault(), !reveal && tapStar(s.day, e.currentTarget))}
+                        data-advent-day={s.day}
                         className="cursor-pointer outline-none [&:focus-visible>circle:first-child]:stroke-starlight"
                         transform={`translate(${s.x} ${s.y})`}
                       >
@@ -425,6 +514,28 @@ export function AdventCalendar({ open, onClose }: { open: boolean; onClose: () =
                 )}
               </AnimatePresence>
             </div>
+
+            {/* Raccourci vers la case du jour */}
+            {todayDay && data && (
+              <motion.div className="flex flex-none justify-center pt-1" initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 1.1 }}>
+                {todayOpened ? (
+                  <button
+                    type="button"
+                    className="press glass flex max-w-full items-center gap-2 rounded-full px-4 py-2.5 text-sm"
+                    onClick={() => todayContent && setSelected(todayContent)}
+                  >
+                    <span aria-hidden>{KIND_ICON[todayContent?.kind ?? 'mot'] ?? '✦'}</span>
+                    <span className="truncate">
+                      Case du {todayDay} · <span className="text-starlight">{todayContent?.title}</span>
+                    </span>
+                  </button>
+                ) : (
+                  <button type="button" className="btn-primary" onClick={() => tapStar(todayDay, todayStarEl())}>
+                    ✦ Ouvrir l’étoile du {todayDay}
+                  </button>
+                )}
+              </motion.div>
+            )}
           </div>
 
           {/* L'étoile qui s'ouvre pour la première fois */}
@@ -1458,4 +1569,76 @@ function WishEditor({
     </AnimatePresence>,
     document.body,
   )
+}
+
+// ---------- Décor du sapin ----------
+
+const KIND_ICON: Record<string, string> = {
+  mot: '💌',
+  lettre: '✉️',
+  bon: '🎟️',
+  souvenir: '📷',
+  son: '🎵',
+  film: '🎬',
+  defi: '🎯',
+  quiz: '❓',
+  jeu: '🎮',
+  rdv: '📍',
+  voeu: '✨',
+}
+
+/** « J-3 avant Noël », puis le réveillon et Noël */
+function countdown(today: string, year: number) {
+  if (today < `${year}-12-01`) return 'Bientôt décembre ✦'
+  const d = Number(today.slice(8, 10))
+  if (today.slice(0, 7) !== `${year}-12` || d > 25) return 'Joyeux Noël 🎄'
+  if (d === 25) return 'Joyeux Noël 🎄'
+  if (d === 24) return 'C’est le réveillon ✨'
+  return `J-${24 - d} avant le réveillon`
+}
+
+/** Ciel étoilé, guirlandes et cadeaux, calculés une fois (toujours les mêmes) */
+function treeDecor() {
+  let seed = 24
+  const rnd = () => {
+    seed = (seed * 16807) % 2147483647
+    return seed / 2147483647
+  }
+  // Demi-largeur du sapin à une hauteur donnée (rangées de y = 92 à 342, demi-largeur 14 → 129)
+  const half = (y: number) => 14 + ((y - 92) / 50) * 23
+  const sky = Array.from({ length: 46 }, () => {
+    let x = 0
+    let y = 0
+    for (let k = 0; k < 8; k++) {
+      x = rnd() * 300
+      y = rnd() * 430
+      // Pas d'étoile de fond dans le sapin
+      if (y < 70 || y > 360 || Math.abs(x - 150) > half(Math.max(92, y)) + 16) break
+    }
+    return { x, y, r: 0.4 + rnd() * 0.9, o: 0.25 + rnd() * 0.45, delay: rnd() * 4, dur: 2.5 + rnd() * 3 }
+  })
+  const colors = ['#ffd98a', '#7da2ff', '#ffb3d1', '#f4f6ff']
+  const garlands = [0, 1, 2, 3, 4].map((r) => {
+    const yS = 92 + r * 50 + 17
+    const yE = yS + 13
+    const L = { x: 150 - half(yS) + 3, y: yS }
+    const R = { x: 150 + half(yE) - 3, y: yE }
+    const C = { x: (L.x + R.x) / 2, y: (yS + yE) / 2 + 13 }
+    const len = R.x - L.x
+    const n = Math.max(4, Math.round(len / 13))
+    const lights = Array.from({ length: n }, (_, j) => {
+      const t = (j + 0.5) / n
+      const x = (1 - t) * (1 - t) * L.x + 2 * (1 - t) * t * C.x + t * t * R.x
+      const y = (1 - t) * (1 - t) * L.y + 2 * (1 - t) * t * C.y + t * t * R.y
+      return { x, y, c: colors[(j + r) % colors.length], delay: (j * 0.37 + r * 0.5) % 2.4 }
+    })
+    return { d: `M${L.x} ${L.y} Q${C.x} ${C.y} ${R.x} ${R.y}`, lights }
+  })
+  const gifts = [
+    { x: 84, y: 396, w: 26, h: 22, c: '#2e5bff', r: '#ffd98a' },
+    { x: 108, y: 404, w: 18, h: 14, c: '#ffb3d1', r: '#f4f6ff' },
+    { x: 182, y: 400, w: 22, h: 18, c: '#ffd98a', r: '#7da2ff' },
+    { x: 202, y: 392, w: 16, h: 26, c: '#7da2ff', r: '#ffb3d1' },
+  ]
+  return { sky, garlands, gifts }
 }
