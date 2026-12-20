@@ -1420,7 +1420,7 @@ function WishEditor({
             data-autofocus
             value={text}
             onChange={(e) => setText(e.target.value)}
-            maxLength={1200}
+            maxLength={2400}
             autoCapitalize="sentences"
             spellCheck
             placeholder={`Ton vœu pour ${year + 1}…`}
@@ -1432,7 +1432,7 @@ function WishEditor({
             </p>
           )}
           <div className="mt-3 flex items-center justify-between gap-3">
-            <span className="text-xs text-mist tabular-nums">{text.length} / 1200</span>
+            <span className="text-xs text-mist tabular-nums">{text.length} / 2400</span>
             <button
               type="button"
               className="btn-primary disabled:opacity-50"
