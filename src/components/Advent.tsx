@@ -21,9 +21,10 @@ import {
   type AdventKind,
   type AdventState,
 } from '../lib/advent'
-import { api } from '../lib/api'
+import { api, type ReasonAuthor } from '../lib/api'
 import { formatLong, todayISO } from '../lib/dates'
 import { letterboxdUrl, posterUrl, type Film } from '../lib/films'
+import { readMe, writeMe, otherOf } from '../lib/me'
 import { EASE_OUT, SPRING, SPRING_POP } from '../lib/motion'
 import { DenyRun } from './DenyRun'
 import { GlaieulFlower } from './GlaieulFlower'
@@ -1259,30 +1260,93 @@ function DateNight({ day }: { day: AdventDay }) {
   )
 }
 
-/** Vœu pour l'année qui vient : scellé jusqu'au 31 décembre */
+/** Les deux vœux d'une case : stockés ensemble (JSON) dans la réponse. Ancien format = texte seul, écrit par elle. */
+type Wishes = Partial<Record<ReasonAuthor, string>>
+function parseWishes(raw?: string | null): Wishes {
+  if (!raw) return {}
+  if (raw.trim().startsWith('{')) {
+    try {
+      const o = JSON.parse(raw) as Wishes
+      if (o && typeof o === 'object') return { her: o.her || undefined, him: o.him || undefined }
+    } catch {
+      // pas du JSON : ancien format
+    }
+  }
+  return { her: raw }
+}
+
+/** Vœu pour l'année qui vient : un par personne, chacun scellé sur son téléphone, dévoilés ensemble le 31 décembre */
 function Wish({ day, state, onPatch }: { day: AdventDay; state?: AdventState; onPatch: (p: Partial<AdventState>) => Promise<void> }) {
+  const { her_name, his_name } = useSettings()
+  const [me, setMe] = useState<ReasonAuthor | null>(() => readMe())
   const [text, setText] = useState('')
   const [busy, setBusy] = useState(false)
   const year = Number(day.date.slice(0, 4))
   const reveal = todayISO() >= `${year}-12-31`
-  const saved = state?.answer
-  if (saved) {
+  const wishes = parseWishes(state?.answer)
+  const nameOf = (a: ReasonAuthor) => (a === 'her' ? her_name || 'Elle' : his_name || 'Lui')
+
+  if (!me) {
+    return (
+      <div className="space-y-4">
+        <Prose text={day.body} />
+        <p className="text-mist">Chacun écrit le sien. C’est qui, sur ce téléphone ?</p>
+        <div className="flex flex-wrap gap-3">
+          {(['her', 'him'] as const).map((a) => (
+            <button
+              key={a}
+              type="button"
+              className="btn-ghost"
+              onClick={() => {
+                writeMe(a)
+                setMe(a)
+              }}
+            >
+              {nameOf(a)}
+            </button>
+          ))}
+        </div>
+      </div>
+    )
+  }
+
+  const other = otherOf(me)
+  const mine = wishes[me]
+
+  if (reveal && (wishes.her || wishes.him)) {
+    return (
+      <div className="space-y-5">
+        <Prose text={day.body} />
+        {([me, other] as const).map((a) =>
+          wishes[a] ? (
+            <div key={a} className="rounded-2xl border border-gold/40 bg-gold/[0.06] px-5 py-5 text-center">
+              <p className="text-3xl" aria-hidden>
+                ✨
+              </p>
+              <p className="mt-2 text-xs tracking-[0.3em] text-gold uppercase">
+                {a === me ? `Ton vœu pour ${year + 1}` : `Le vœu de ${nameOf(a)}`}
+              </p>
+              <p className="font-display mt-2 text-[1.3rem] leading-snug whitespace-pre-line">{wishes[a]}</p>
+            </div>
+          ) : null,
+        )}
+      </div>
+    )
+  }
+
+  const otherStatus = wishes[other] ? `${nameOf(other)} a scellé son vœu ✉️` : `${nameOf(other)} n’a pas encore écrit le sien.`
+
+  if (mine) {
     return (
       <div className="space-y-5">
         <Prose text={day.body} />
         <div className="rounded-2xl border border-gold/40 bg-gold/[0.06] px-5 py-5 text-center">
           <p className="text-3xl" aria-hidden>
-            {reveal ? '✨' : '✉️'}
+            ✉️
           </p>
-          {reveal ? (
-            <>
-              <p className="mt-2 text-xs tracking-[0.3em] text-gold uppercase">Ton vœu pour {year + 1}</p>
-              <p className="font-display mt-2 text-[1.4rem] leading-snug">{saved}</p>
-            </>
-          ) : (
-            <p className="mt-2 text-mist">Ton vœu est scellé. Il se dévoilera le 31 décembre, pour le lire ensemble ✦</p>
-          )}
+          <p className="mt-2 text-mist">Ton vœu est scellé. Il se dévoilera le 31 décembre, pour le lire ensemble ✦</p>
         </div>
+        <p className="text-center text-sm text-mist">{otherStatus}</p>
       </div>
     )
   }
@@ -1291,7 +1355,7 @@ function Wish({ day, state, onPatch }: { day: AdventDay; state?: AdventState; on
       <Prose text={day.body} />
       <textarea
         className="field min-h-28"
-        maxLength={400}
+        maxLength={800}
         placeholder={`Ton vœu pour ${year + 1}…`}
         value={text}
         onChange={(e) => setText(e.target.value)}
@@ -1303,7 +1367,12 @@ function Wish({ day, state, onPatch }: { day: AdventDay; state?: AdventState; on
         onClick={async () => {
           setBusy(true)
           try {
-            await onPatch({ answer: text.trim() })
+            // On relit les vœux déjà scellés juste avant d'écrire, pour ne jamais effacer celui de l'autre
+            const fresh = await api
+              .getAdventState(year)
+              .then((all) => all.find((x) => x.date === day.date)?.answer)
+              .catch(() => state?.answer)
+            await onPatch({ answer: JSON.stringify({ ...parseWishes(fresh ?? state?.answer), [me]: text.trim() }) })
           } finally {
             setBusy(false)
           }
@@ -1311,6 +1380,7 @@ function Wish({ day, state, onPatch }: { day: AdventDay; state?: AdventState; on
       >
         Sceller mon vœu ✦
       </button>
+      <p className="text-sm text-mist">{otherStatus}</p>
     </div>
   )
 }
