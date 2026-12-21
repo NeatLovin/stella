@@ -3,12 +3,10 @@ import { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { useSettings } from '../context'
 import { useDialog } from '../hooks/useDialog'
-import { api } from '../lib/api'
 import type { NympheaHandle } from '../lib/nymphea/scene'
 import { TypedMessage } from './LilyEgg'
 
-// Le nymphéa, pour la fan de Monet : un bassin peint à touches impressionnistes et une fleur
-// faite de vos souvenirs (titres et textes de la timeline), lus dans la base à l'ouverture.
+// Le nymphéa, pour la fan de Monet : un bassin peint à touches impressionnistes et une fleur faite d'étoiles.
 // three.js n'est chargé qu'à l'ouverture.
 
 const prefersReduced = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches
@@ -72,11 +70,10 @@ function Nymphea({ onClose }: { onClose: () => void }) {
   useEffect(() => {
     let cancelled = false
     let handle: NympheaHandle | null = null
-    Promise.all([import('../lib/nymphea/scene'), api.getTimeline()])
-      .then(([{ startNymphea }, events]) => {
+    import('../lib/nymphea/scene')
+      .then(({ startNymphea }) => {
         if (cancelled || !canvas.current) return
         handle = startNymphea(canvas.current, {
-          texts: events.map((e) => [e.title, e.description].filter(Boolean).join(' · ')),
           reduced: prefersReduced(),
           onReady: () => setReady(true),
           onDone: () => setDone(true),
@@ -108,7 +105,7 @@ function Nymphea({ onClose }: { onClose: () => void }) {
       <canvas
         ref={canvas}
         role="img"
-        aria-label="Un nymphéa qui s’ouvre sur un bassin peint comme une toile de Monet, fait de vos souvenirs. Glisse le doigt pour tourner autour, pince pour zoomer."
+        aria-label="Un nymphéa fait d’étoiles qui s’ouvre sur un bassin peint comme une toile de Monet. Glisse le doigt pour tourner autour, pince pour zoomer."
         className="absolute inset-0 block h-full w-full touch-none"
       />
       {!ready && !failed && (
@@ -160,9 +157,9 @@ function Nymphea({ onClose }: { onClose: () => void }) {
               exit={{ opacity: 0 }}
               transition={{ duration: 1.2 }}
             >
-              Nos souvenirs, peints comme un Monet.
+              Un nymphéa d’étoiles, peint comme un Monet.
               <br />
-              <span className="text-mist">Et il en reste tant à peindre.</span>
+              <span className="text-mist">Rien que pour toi.</span>
             </motion.p>
           )}
         </AnimatePresence>

@@ -1,5 +1,5 @@
 // Le nymphéa, pour la grande fan de Monet : un bassin peint à touches impressionnistes,
-// des feuilles rondes qui flottent et une fleur qui s'ouvre à plat sur l'eau, faite de vos souvenirs.
+// des feuilles rondes qui flottent et une fleur d'étoiles qui s'ouvre à plat sur l'eau.
 // Moteur repris de la fleur « je t'aime » (MIT, voir src/lib/rose/LICENSE).
 
 import * as THREE from 'three'
@@ -11,8 +11,8 @@ import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js'
 
 import { createRoseMaterial } from '../rose/roseShaders'
 import type { Buffers } from '../glaieul/geometry'
-import { createReasonAtlas } from '../glaieul/reasonAtlas'
 import { buildNymphea } from './geometry'
+import { createStarAtlas } from './starAtlas'
 
 const clamp01 = (x: number) => Math.min(1, Math.max(0, x))
 const smooth = (a: number, b: number, x: number) => {
@@ -117,10 +117,9 @@ function hasWebGL() {
 
 export function startNymphea(
   canvas: HTMLCanvasElement,
-  opts: { texts: string[]; reduced?: boolean; onReady?: () => void; onTick?: (s: NympheaTick) => void; onDone?: () => void },
+  opts: { reduced?: boolean; onReady?: () => void; onTick?: (s: NympheaTick) => void; onDone?: () => void },
 ): NympheaHandle | null {
   if (!hasWebGL()) return null
-  const texts = opts.texts.length ? opts.texts : ['je t’aime']
 
   let disposed = false
   let raf = 0
@@ -189,7 +188,7 @@ export function startNymphea(
   }
 
   void (async () => {
-    const atlas = await createReasonAtlas(renderer, texts, small ? 2048 : 4096)
+    const atlas = createStarAtlas(renderer)
     if (disposed) return atlas.dispose()
     const geo = buildNymphea(atlas.entries)
     const plane = new THREE.PlaneGeometry(1, 1)
