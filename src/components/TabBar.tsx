@@ -4,6 +4,7 @@ import { SPRING, SPRING_POP } from '../lib/motion'
 import { NavLink, useLocation, useNavigate } from 'react-router-dom'
 import { useAdventBadge } from './Advent'
 import { isGardenOpen } from '../lib/flowers'
+import { SECTION_OF_PATH, useNewBadges } from '../lib/newness'
 import { IconConstellation, IconFilm, IconFlower, IconGift, IconJar, IconMoon, IconStar } from './icons'
 
 // « Nous » au milieu : 3 onglets à gauche, 3 à droite. « Jardin » juste à gauche de « Nous ».
@@ -22,6 +23,7 @@ export function TabBar() {
   const location = useLocation()
   const navigate = useNavigate()
   const adventBadge = useAdventBadge()
+  const newBadges = useNewBadges(location.pathname)
   const reselect = (to: string) => (e: MouseEvent) => {
     const here = to === '/' ? location.pathname === '/' : location.pathname.startsWith(to)
     if (!here) return
@@ -83,6 +85,12 @@ export function TabBar() {
                     />
                   </motion.span>
                   <span className={`relative ${to === '/' ? 'text-[0.72rem] font-medium sm:text-[0.78rem]' : 'text-[0.62rem] sm:text-[0.68rem]'}`}>{label}</span>
+                  {SECTION_OF_PATH[to] && newBadges[SECTION_OF_PATH[to]] && (
+                    <span
+                      aria-label="Du nouveau ici"
+                      className="absolute top-1.5 right-[calc(50%-1rem)] h-2 w-2 rounded-full bg-gold shadow-[0_0_8px_#ffd98a]"
+                    />
+                  )}
                   {to === '/' && adventBadge && (
                     <span
                       aria-label="Une étoile du calendrier t’attend"
