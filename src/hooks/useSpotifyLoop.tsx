@@ -39,7 +39,7 @@ function loadApi() {
   return apiPromise
 }
 
-export function useSpotifyLoop(uri: string): { muted: boolean; start: () => void; toggle: () => void; host: ReactNode } {
+export function useSpotifyLoop(uri: string, enabled = true): { muted: boolean; start: () => void; toggle: () => void; host: ReactNode } {
   const hostRef = useRef<HTMLDivElement>(null)
   const ctrl = useRef<Controller | null>(null)
   const [muted, setMuted] = useState(false)
@@ -50,6 +50,7 @@ export function useSpotifyLoop(uri: string): { muted: boolean; start: () => void
   const started = useRef(false)
 
   useEffect(() => {
+    if (!enabled) return
     let cancelled = false
     const holder = document.createElement('div') // remplacé par l'iframe Spotify (hors de React)
     hostRef.current?.appendChild(holder)
@@ -81,7 +82,7 @@ export function useSpotifyLoop(uri: string): { muted: boolean; start: () => void
       ctrl.current?.destroy()
       ctrl.current = null
     }
-  }, [uri])
+  }, [uri, enabled])
 
   /** (Re)lance la musique si elle ne joue pas encore : à appeler à chaque geste (le navigateur bloque souvent le son sans geste) */
   const start = useCallback(() => {

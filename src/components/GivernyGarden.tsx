@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { useSettings } from '../context'
 import { useDialog } from '../hooks/useDialog'
+import { useGardenAudio } from '../hooks/useGardenAudio'
 import { useSpotifyLoop } from '../hooks/useSpotifyLoop'
 import { FLOWERS, isBloomed, isSecretDate, type FlowerId } from '../lib/flowers'
 import type { GivernyHandle } from '../lib/giverny/scene'
@@ -85,7 +86,10 @@ function Garden({ onClose }: { onClose: () => void }) {
   // porte de la maison → ouverture → jardin
   const [phase, setPhase] = useState<'door' | 'opening' | 'garden'>('door')
   const [wantIn, setWantIn] = useState(false)
-  const music = useSpotifyLoop(GARDEN_TRACK)
+  // musique : le fichier audio privé s'il est là (fiable, en boucle, volume réglable), sinon le lecteur Spotify
+  const file = useGardenAudio()
+  const spotify = useSpotifyLoop(GARDEN_TRACK, file.available === false)
+  const music = file.available ? file : spotify
   // Fleurs cachées dans le jardin : la plus proche, et celle qu'on a ouverte
   const [near, setNear] = useState<FlowerId | null>(null)
   const [openFlower, setOpenFlower] = useState<FlowerId | null>(null)
@@ -204,7 +208,25 @@ function Garden({ onClose }: { onClose: () => void }) {
 
       <div className="pointer-events-none absolute inset-x-0 top-0 z-20 flex items-center justify-between px-4 pt-[max(0.75rem,env(safe-area-inset-top))]">
         <span className="font-display rounded-full bg-night/35 px-3 py-1 text-lg italic text-starlight backdrop-blur">Giverny</span>
-        <span className="flex gap-2">
+        <span className="flex items-center gap-2">
+        {desktop && file.available && (
+          <label className="pointer-events-auto flex h-11 items-center gap-2 rounded-full bg-night/40 px-4 text-starlight backdrop-blur">
+            <span className="sr-only">Volume de la musique</span>
+            <input
+              type="range"
+              min={0}
+              max={1}
+              step={0.01}
+              value={file.muted ? 0 : file.volume}
+              onChange={(e) => {
+                const v = Number(e.target.value)
+                file.setVolume(v)
+                if (v > 0 && file.muted) file.toggle()
+              }}
+              className="w-28 accent-electric"
+            />
+          </label>
+        )}
         <button
           type="button"
           onClick={music.toggle}
@@ -286,7 +308,7 @@ function Garden({ onClose }: { onClose: () => void }) {
           />
         </div>
       )}
-      {music.host}
+      {spotify.host}
     </div>
   )
 }
