@@ -181,8 +181,8 @@ function paintedSurface(kind: 'grass' | 'water') {
         if (uKind > 0.5) {
           vec2 p = vXZ + vec2(uTime * 0.05, uTime * 0.02);
           float n = fbm(p * 0.35);
-          col = mix(vec3(0.1, 0.14, 0.36), vec3(0.3, 0.26, 0.55), smoothstep(0.35, 0.7, n));
-          col = mix(col, vec3(0.16, 0.42, 0.45), smoothstep(0.55, 0.8, fbm(p * 0.6 + 7.0)) * 0.7);
+          col = mix(vec3(0.07, 0.14, 0.2), vec3(0.24, 0.26, 0.46), smoothstep(0.35, 0.7, n));
+          col = mix(col, vec3(0.14, 0.32, 0.22), smoothstep(0.5, 0.8, fbm(p * 0.6 + 7.0)) * 0.8);
           col = mix(col, vec3(0.62, 0.72, 0.96), strokes(p + vec2(fbm(p) * 0.6, 0.0), 2.2, 1.0) * 0.3 * smoothstep(0.3, 0.75, n));
           col = mix(col, vec3(0.86, 0.62, 0.8), strokes(p * 1.3 + 3.0, 2.6, 5.0) * 0.18);
         } else {
@@ -193,7 +193,13 @@ function paintedSurface(kind: 'grass' | 'water') {
           col = mix(col, vec3(0.1, 0.22, 0.14), strokes(p * 1.4 + 9.0, 2.4, 4.0) * 0.3);
           // l'allée : sol crème au soleil, ombres lilas, sous les touches de gravier
           float pd = abs(vXZ.x);
-          float onPath = (1.0 - smoothstep(0.75, 1.05, pd)) * step(-4.6, vXZ.y) * step(vXZ.y, 25.2);
+          float onPath = (1.0 - smoothstep(1.15, 1.45, pd)) * step(-4.6, vXZ.y) * step(vXZ.y, 25.2);
+          // Clos normand : allées de gravier entre les plates-bandes
+          float cx = pd - 5.4;
+          float clos = step(-1.0, cx) * step(cx, 11.5) * step(-2.3, vXZ.y) * step(vXZ.y, 23.3);
+          float bed = step(fract(cx / 2.5), 0.6) * step(0.0, cx);
+          onPath = max(onPath, clos * (1.0 - bed));
+          col = mix(col, col * vec3(0.7, 0.62, 0.55), clos * bed * 0.6); // terre des massifs
           // terrasse de gravier devant la maison
           onPath = max(onPath, step(24.5, vXZ.y) * (1.0 - smoothstep(16.0, 16.6, abs(vXZ.x))));
           vec3 sand = mix(vec3(0.9, 0.82, 0.7), vec3(0.68, 0.64, 0.82), smoothstep(0.45, 0.7, fbm(vXZ * 0.9 + 3.0)));
@@ -444,7 +450,7 @@ function buildGarden(S: Strokes, density: number) {
   for (let k = 0; k < N(6400); k++) {
     const z = -4 + r() * ALLEE_LEN
     const pathX = 0
-    const off = (r() - 0.5) * 1.8
+    const off = (r() - 0.5) * 2.5
     const shade = Math.sin(z * 0.9 + off * 1.3) + 0.6 * Math.sin(z * 2.3 - off * 2.9 + 1.7) > 0.7
     const pal = shade ? ['#b7a8d6', '#a6a2d8', '#c9b3d0', '#9fb0d8'] : ['#efe0c4', '#f3d9b8', '#e6d3c9', '#f6ead0', '#ddc9a8']
     S.add(v(pathX + off, 0.02 + r() * 0.01, z), 0.18 + r() * 0.12, 0.07, (r() - 0.5) * 0.5, col(pal[Math.floor(r() * pal.length)]), 'stroke', MODE_FLAT)
@@ -454,7 +460,7 @@ function buildGarden(S: Strokes, density: number) {
     const z = -4 + r() * ALLEE_LEN
     const side = r() < 0.5 ? -1 : 1
     const pathX = 0
-    const x = pathX + side * (0.55 + r() * 0.6)
+    const x = pathX + side * (0.95 + r() * 0.6)
     const flower = r() < 0.45
     S.add(
       v(x, 0.04 + r() * 0.14, z),
@@ -467,24 +473,28 @@ function buildGarden(S: Strokes, density: number) {
       0.01,
     )
   }
-  // Arceaux de roses grimpantes au-dessus de l'allée
-  for (let i = 0; i < 9; i++) {
-    const z = -2 + i * 3.1
-    const pathX = 0
-    for (let k = 0; k < N(420); k++) {
+  // Arceaux de fer vert au-dessus de l'allée : un tunnel de feuillage et de roses grimpantes
+  for (let i = 0; i < 12; i++) {
+    const z = -2.2 + i * 2.3
+    // l'arceau de fer lui-même
+    for (let k = 0; k < 60; k++) {
+      const t = (k / 60) * Math.PI
+      S.add(v(Math.cos(t) * 1.6, Math.sin(t) * 2.9, z), 0.12, 0.06, t + Math.PI / 2, col('#2f6a4a'), 'stroke')
+    }
+    for (let k = 0; k < N(620); k++) {
       const t = r() * Math.PI
-      const x = pathX + Math.cos(t) * 1.25 + (r() - 0.5) * 0.25
-      const y = Math.sin(t) * 2.6 + (r() - 0.5) * 0.25
-      const rose = r() < 0.5
+      const x = Math.cos(t) * 1.6 + (r() - 0.5) * 0.4
+      const y = Math.sin(t) * 2.9 + (r() - 0.5) * 0.4
+      const rose = r() < 0.22
       S.add(
-        v(x, Math.max(0.1, y), z + (r() - 0.5) * 0.35),
-        rose ? 0.12 : 0.16,
-        rose ? 0.11 : 0.12,
+        v(x, Math.max(0.1, y), z + (r() - 0.5) * 0.9),
+        rose ? 0.12 : 0.17,
+        rose ? 0.11 : 0.13,
         r() * 6,
-        col(rose ? ['#f28aa8', '#e8567a', '#fbd0dc', '#d23a5a'][Math.floor(r() * 4)] : ['#3f6a3a', '#5a8a44', '#2f5040'][Math.floor(r() * 3)]),
+        col(rose ? ['#f28aa8', '#e8567a', '#fbd0dc', '#d23a5a'][Math.floor(r() * 4)] : ['#3f6a3a', '#5a8a44', '#2f5040', '#6f9a4a', '#4a7a3a'][Math.floor(r() * 5)]),
         rose ? 'dab' : 'comma',
         MODE_BILLBOARD,
-        0.01,
+        0.015,
       )
     }
   }
@@ -494,9 +504,9 @@ function buildGarden(S: Strokes, density: number) {
     const z = -4 + r() * ALLEE_LEN
     const side = r() < 0.5 ? -1 : 1
     const pathX = 0
-    const x = pathX + side * (1.05 + r() * 3.2)
+    const x = pathX + side * (1.45 + r() * 2.9)
     if (inPond(x, z, 1.2)) continue
-    const h = r() * (0.5 + 0.7 * Math.abs(x - pathX) / 4.2)
+    const h = r() * (0.5 + 0.7 * Math.abs(x - pathX) / 4.3)
     const flower = r() < 0.55
     const palette = flower ? ['#e9668a', '#f2a0b8', '#f6d26a', '#ef8a4a', '#9a7ce0', '#fff3f6', '#d84a5a'] : ['#2f6a3a', '#4f8a3f', '#6fa04a', '#3a5f4a']
     S.add(v(x, h + 0.05, z), flower ? 0.13 : 0.2, flower ? 0.12 : 0.22, r() * 6, col(palette[Math.floor(r() * palette.length)]), flower ? 'dab' : 'stroke', MODE_BILLBOARD, 0.02)
@@ -516,7 +526,11 @@ function buildGarden(S: Strokes, density: number) {
   for (let k = 0; k < N(24000); k++) {
     const [x, z] = edgePoint(r() * Math.PI * 2, Math.sqrt(r()) * 1.05)
     if (inPond(x, z, 0.25)) continue
-    if (z > -4.5 && z < 25.3 && Math.abs(x) < 0.85) continue
+    if (z > -4.5 && z < 25.3 && Math.abs(x) < 1.25) continue
+    {
+      const cx = Math.abs(x) - 5.4
+      if (cx > -1 && cx < 11.5 && z > -2.3 && z < 23.3 && (cx < 0 || (cx / 2.5) % 1 > 0.6)) continue
+    }
     if (z > 24.5 && Math.abs(x) < 16.6) continue
     const h = 0.05 + r() * 0.22
     S.add(
@@ -587,16 +601,36 @@ function buildGarden(S: Strokes, density: number) {
       }
     }
   }
-  // Les deux ifs taillés en haut de l'allée, devant la maison
-  for (const side of [-1, 1]) {
-    for (let k = 0; k < N(700); k++) {
-      const t = r()
-      const y = t * 4.6
-      const rad = (1 - t) * 1.05 + 0.08
-      const a = r() * Math.PI * 2
-      S.add(v(side * 2.3 + Math.cos(a) * rad, y + 0.1, 22.8 + Math.sin(a) * rad), 0.2, 0.17, r() * 6, col(['#1f3f2e', '#2a5238', '#36603e', '#1c3a3a'][Math.floor(r() * 4)]), 'stroke', MODE_BILLBOARD, 0.005)
+  // Les vieux ifs près de la maison : tronc épais, grande couronne sombre et étalée
+  for (const [yx, yz] of [[-3.9, 20.5], [4.1, 14.5]] as const) {
+    for (let k = 0; k < 90; k++) S.add(v(yx + (r() - 0.5) * 0.7, (k / 90) * 3.2, yz + (r() - 0.5) * 0.7), 0.22, 0.32, (r() - 0.5) * 0.4, col(['#4a3a30', '#5e4a3a', '#3a2e28', '#6a5444'][k % 4]), 'stroke')
+    for (let k = 0; k < N(1500); k++) {
+      const u = r() * Math.PI * 2
+      const w = Math.acos(2 * r() - 1)
+      const rr = Math.cbrt(r())
+      const p = v(yx + Math.sin(w) * Math.cos(u) * rr * 3.2, 4.4 + Math.cos(w) * rr * 1.9, yz + Math.sin(w) * Math.sin(u) * rr * 3.2)
+      S.add(p, 0.22, 0.18, r() * 6, col(['#1f3f2e', '#2a5238', '#36603e', '#1c3a3a', '#4a6a3a'][Math.floor(r() * 5)]), 'comma', MODE_BILLBOARD, 0.02)
     }
   }
+  // Arbres fruitiers au milieu des plates-bandes du Clos normand
+  for (const [fx, fz] of [[-9.1, 3], [-14.1, 11], [-6.6, 17], [9.1, 6], [14.1, 15], [6.6, 0.5], [-11.6, -1], [11.6, 20]] as const) {
+    for (let k = 0; k < 30; k++) S.add(v(fx + (r() - 0.5) * 0.15, (k / 30) * 1.9, fz), 0.12, 0.22, (r() - 0.5) * 0.3, col(['#5a4636', '#4a3a2e'][k % 2]), 'stroke')
+    for (let k = 0; k < N(420); k++) {
+      const u = r() * Math.PI * 2
+      const w = Math.acos(2 * r() - 1)
+      const rr = Math.cbrt(r()) * 1.3
+      const blossom = r() < 0.12
+      S.add(v(fx + Math.sin(w) * Math.cos(u) * rr, 2.5 + Math.cos(w) * rr * 0.8, fz + Math.sin(w) * Math.sin(u) * rr), 0.15, 0.13, r() * 6, col(blossom ? ['#fff4f4', '#fbd8e0'][k % 2] : ['#6f9a4a', '#8ab05a', '#5a8a44', '#a6c070'][Math.floor(r() * 4)]), blossom ? 'dab' : 'comma', MODE_BILLBOARD, 0.02)
+    }
+  }
+  // Petites barrières vertes en arceaux autour des plates-bandes
+  for (const side of [-1, 1])
+    for (let j = 0; j < 5; j++)
+      for (const edge of [0, 1.5]) {
+        const ex = side * (5.4 + j * 2.5 + edge)
+        for (let z = -1.5; z < 22.5; z += 0.22) S.add(v(ex, 0.22 + Math.abs(Math.sin(z * 7)) * 0.08, z), 0.2, 0.035, 0, col('#2f7a4a'), 'stroke')
+      }
+
   // Érable du Japon rouge, au coin de la maison
   for (let k = 0; k < N(1100); k++) {
     const u = r() * Math.PI * 2
@@ -608,11 +642,11 @@ function buildGarden(S: Strokes, density: number) {
   for (let k = 0; k < 40; k++) S.add(v(18.2 + (r() - 0.5) * 0.2, (k / 40) * 2.6, 23.5), 0.14, 0.25, 0, col('#3b2f2a'), 'stroke')
 
   // ---------- Le jardin d'eau : bambous, hémérocalles, barque ----------
-  for (let st = 0; st < 46; st++) {
+  for (let st = 0; st < 95; st++) {
     const bx = 10.4 + r() * 3.4
     const bz = -16.5 + r() * 10
     if (inPond(bx, bz, 0.3)) continue
-    const h = 4 + r() * 2.5
+    const h = 5.5 + r() * 3
     for (let i = 0; i < 26; i++) S.add(v(bx, (i / 26) * h, bz), 0.06, 0.26, (r() - 0.5) * 0.1, col(['#8aa83a', '#a6b84a', '#6f8f3a'][i % 3]), 'stroke', MODE_BILLBOARD, 0.01 + (i / 26) * 0.05)
     for (let k = 0; k < N(60); k++) {
       const t = 0.45 + r() * 0.55
@@ -793,7 +827,7 @@ export function startGiverny(canvas: HTMLCanvasElement, opts: { onProgress?: (s:
   const mirror = reflected.mesh
   scene.add(mirror)
   // Fond du bassin : la couleur du ciel qui s'y reflète, sous les reflets
-  const bedMat = new THREE.MeshBasicMaterial({ color: '#9fb2e2' })
+  const bedMat = new THREE.MeshBasicMaterial({ color: '#6f86a8' })
   const bed = new THREE.Mesh(new THREE.CircleGeometry(1, 64), bedMat)
   bed.rotation.x = -Math.PI / 2
   bed.scale.set(POND.rx * 1.05, POND.rz * 1.05, 1)
@@ -1063,6 +1097,7 @@ export function startGiverny(canvas: HTMLCanvasElement, opts: { onProgress?: (s:
     if (onBridge(x, z)) return true
     if (inPond(x, z, 0.35)) return false
     for (const w of WILLOWS) if ((x - w.x) ** 2 + (z - w.z) ** 2 < 0.45) return false
+    if ((x + 3.9) ** 2 + (z - 20.5) ** 2 < 0.5 || (x - 4.1) ** 2 + (z - 14.5) ** 2 < 0.5) return false // troncs des ifs
     if (Math.abs(x) < HOUSE.w / 2 + 0.6 && z > HOUSE.z - 0.9) return false // la maison et son perron
     return insideEdge(x, z, 0.97)
   }
