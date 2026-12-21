@@ -19,7 +19,6 @@ const readVolume = () => {
 export function useGardenAudio() {
   const audio = useRef<HTMLAudioElement | null>(null)
   const [available, setAvailable] = useState<boolean | null>(null) // null : on vérifie encore
-  const [playing, setPlaying] = useState(false)
   const [muted, setMuted] = useState(false)
   const [volume, setVolumeState] = useState(readVolume)
   const mutedRef = useRef(false)
@@ -60,8 +59,6 @@ export function useGardenAudio() {
         a.loop = true
         a.preload = 'auto'
         a.volume = 0
-        a.addEventListener('play', () => setPlaying(true))
-        a.addEventListener('pause', () => setPlaying(false))
         a.addEventListener('error', () => setAvailable(false))
         audio.current = a
         setAvailable(true)
@@ -99,5 +96,6 @@ export function useGardenAudio() {
     }
   }, [])
 
-  return { available, muted: muted || !playing, start: tryPlay, toggle, volume, setVolume }
+  // son allumé par défaut : l'icône ne montre « coupé » que si on l'a coupé soi-même
+  return { available, muted, start: tryPlay, toggle, volume, setVolume }
 }

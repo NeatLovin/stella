@@ -43,7 +43,6 @@ export function useSpotifyLoop(uri: string, enabled = true): { muted: boolean; s
   const hostRef = useRef<HTMLDivElement>(null)
   const ctrl = useRef<Controller | null>(null)
   const [muted, setMuted] = useState(false)
-  const [playing, setPlaying] = useState(false)
   const mutedRef = useRef(false)
   const playingRef = useRef(false)
   const wanted = useRef(true) // la musique démarre dès l'ouverture (si le navigateur le permet)
@@ -69,7 +68,6 @@ export function useSpotifyLoop(uri: string, enabled = true): { muted: boolean; s
           c.addListener('playback_update', (e) => {
             const { isPaused, position, duration } = e.data
             playingRef.current = !isPaused
-            setPlaying(!isPaused)
             // en boucle : quand le morceau (ou l'extrait) se termine, on repart du début
             if (!isPaused || mutedRef.current || !started.current) return
             if (duration > 0 && position >= duration - 1200) c.play()
@@ -120,5 +118,6 @@ export function useSpotifyLoop(uri: string, enabled = true): { muted: boolean; s
   }, [])
 
   const host = <div ref={hostRef} aria-hidden className="pointer-events-none fixed bottom-0 left-0 -z-10 h-20 w-[300px] overflow-hidden opacity-0" />
-  return { muted: muted || !playing, start, toggle, host }
+  // son allumé par défaut : l'icône ne montre « coupé » que si on l'a coupé soi-même
+  return { muted, start, toggle, host }
 }
