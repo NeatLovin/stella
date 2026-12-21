@@ -314,6 +314,27 @@ const edgePoint = (a: number, k: number): [number, number] => {
   const s = Math.sin(a)
   return [EDGE.rx * k * Math.sign(c) * Math.sqrt(Math.abs(c)), EDGE.cz + EDGE.rz * k * Math.sign(s) * Math.sqrt(Math.abs(s))]
 }
+/** Points du bord répartis à intervalles réguliers (par longueur), pour ne laisser aucun trou dans les haies */
+const EDGE_A: number[] = (() => {
+  const steps = 4000
+  const pts: [number, number][] = []
+  for (let i = 0; i <= steps; i++) pts.push(edgePoint((i / steps) * Math.PI * 2, 1))
+  const cum = [0]
+  for (let i = 1; i <= steps; i++) cum.push(cum[i - 1] + Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]))
+  const total = cum[steps]
+  const out: number[] = []
+  const M = 1200
+  let j = 0
+  for (let m = 0; m < M; m++) {
+    const target = (m / M) * total
+    while (cum[j + 1] < target) j++
+    out.push(((j + (target - cum[j]) / (cum[j + 1] - cum[j] || 1)) / steps) * Math.PI * 2)
+  }
+  return out
+})()
+/** u entre 0 et 1 : position le long du bord, à distance k (1 = sur le bord) */
+const edgeAtU = (u: number, k: number) => edgePoint(EDGE_A[Math.floor((((u % 1) + 1) % 1) * EDGE_A.length)], k)
+const behindHouse = (x: number, z: number) => Math.abs(x) < HOUSE.w / 2 + 0.4 && z > HOUSE.z - 0.3
 const insideEdge = (x: number, z: number, k = 1) => (x / (EDGE.rx * k)) ** 4 + ((z - EDGE.cz) / (EDGE.rz * k)) ** 4 < 1
 const WILLOWS = [
   { x: -7.5, z: -7.5, h: 5.5 },
@@ -512,14 +533,56 @@ function buildGarden(S: Strokes, density: number) {
     S.add(v(x, h + 0.05, z), flower ? 0.13 : 0.2, flower ? 0.12 : 0.22, r() * 6, col(palette[Math.floor(r() * palette.length)]), flower ? 'dab' : 'stroke', MODE_BILLBOARD, 0.02)
   }
 
-  // Arbres et haies du fond qui referment le jardin
-  for (let k = 0; k < N(26000); k++) {
-    const a = r() * Math.PI * 2
-    // les haies suivent le bord du jardin (un rectangle aux coins arrondis), derrière la maison aussi
-    const [x, z] = edgePoint(a, 1.12 + r() * 0.3)
-    if (Math.abs(x) < HOUSE.w / 2 + 0.5 && z > HOUSE.z - 0.5) continue
-    const y = r() * (4 + 3 * Math.abs(Math.sin(a * 3)))
-    S.add(v(x, y, z), 0.5, 0.4, r() * 6, col(['#355f3a', '#4e7a44', '#6b8f56', '#2c4a46', '#7a9a6a', '#4a5f8a', '#8aa86a', '#5d6f3a'][Math.floor(r() * 8)]), 'dab', MODE_BILLBOARD, 0.02)
+  // ---------- Le pourtour du jardin, d'après la visite : rien ne doit laisser voir le vide ----------
+  // Grands arbres serrés tout autour (tilleuls, marronniers, hêtres pourpres…), bien répartis le long du bord
+  const TREE_GREENS = [
+    ['#355f3a', '#4e7a44', '#2c4a46', '#5d7f4a', '#3f6a52'],
+    ['#4e7a44', '#6b8f56', '#7a9a6a', '#8aa86a', '#5a8a4a'],
+    ['#2c4a46', '#355f3a', '#4a5f8a', '#3a5a5a', '#28403a'],
+    ['#6a3a4a', '#7a4a5a', '#5a3040', '#8a5a6a', '#4a3a3a'], // hêtre pourpre
+  ]
+  const nTrees = 130
+  for (let t = 0; t < nTrees; t++) {
+    for (const row of [0, 1]) {
+      const u = (t + row * 0.5 + (r() - 0.5) * 0.3) / nTrees
+      const [tx, tz] = edgeAtU(u, 1.16 + row * 0.16 + r() * 0.06)
+      if (behindHouse(tx, tz)) continue
+      const h = 5 + r() * 5
+      const rad = 2.4 + r() * 1.6
+      const pal = TREE_GREENS[r() < 0.06 ? 3 : Math.floor(r() * 3)]
+      for (let k = 0; k < N(190); k++) {
+        const uu = r() * Math.PI * 2
+        const w = Math.acos(2 * r() - 1)
+        const rr = Math.cbrt(r())
+        const y = h + Math.cos(w) * rr * rad * 0.85
+        S.add(v(tx + Math.sin(w) * Math.cos(uu) * rr * rad, Math.max(0.3, y), tz + Math.sin(w) * Math.sin(uu) * rr * rad), 0.5, 0.4, r() * 6, col(pal[Math.floor(r() * pal.length)]), 'dab', MODE_BILLBOARD, 0.02)
+      }
+    }
+  }
+  // sous-bois : buissons bas qui remplissent le pied des arbres
+  for (let k = 0; k < N(12000); k++) {
+    const [x, z] = edgeAtU(r(), 1.05 + r() * 0.35)
+    if (behindHouse(x, z)) continue
+    S.add(v(x, r() * 3.2, z), 0.45, 0.36, r() * 6, col(['#2f5a3a', '#3f6a40', '#4e7a44', '#2a4a42', '#5d7f4a'][Math.floor(r() * 5)]), 'dab', MODE_BILLBOARD, 0.015)
+  }
+  // Côté Clos normand : muret de pierre surmonté de la grille verte (comme le long de la route)
+  for (let k = 0; k < N(5200); k++) {
+    const [x, z] = edgeAtU(r(), 1.0 + r() * 0.012)
+    if (z < -3 || behindHouse(x, z)) continue
+    S.add(v(x, r() * 0.9, z), 0.3, 0.12, (r() - 0.5) * 0.3, col(['#c8bfae', '#b8b0a0', '#d6cdbb', '#a89e8e'][Math.floor(r() * 4)]), 'stroke')
+  }
+  for (let m = 0; m < 1400; m++) {
+    const [x, z] = edgeAtU(m / 1400, 1.0)
+    if (z < -3 || behindHouse(x, z)) continue
+    S.add(v(x, 1.5, z), 0.035, 1.2, 0, col('#2f7a4a'), 'stroke')
+    if (m % 3 === 0) S.add(v(x, 2.08, z), 0.3, 0.05, 0, col('#2f7a4a'), 'stroke')
+  }
+  // Côté jardin d'eau : sous-bois de grandes feuilles (pétasites) et arbustes pourpres
+  for (let k = 0; k < N(5000); k++) {
+    const [x, z] = edgeAtU(r(), 0.97 + r() * 0.12)
+    if (z > -3) continue
+    const purple = r() < 0.15
+    S.add(v(x, r() * (purple ? 2.4 : 1.2), z), purple ? 0.28 : 0.42, purple ? 0.24 : 0.3, r() * 6, col(purple ? ['#6a3a4a', '#8a4a5a', '#5a3040'][Math.floor(r() * 3)] : ['#4f8a3a', '#6aa04a', '#3f7a3a', '#5a9a5a'][Math.floor(r() * 4)]), 'dab', MODE_BILLBOARD, 0.015)
   }
 
   // Herbe : tout le sol est couvert de petites touches vertes, jaunes et bleutées
@@ -807,8 +870,8 @@ export function startGiverny(canvas: HTMLCanvasElement, opts: { onProgress?: (s:
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' })
   const large = isLargeScreen()
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2))
-  // nombre de touches de pinceau : ×1.4 sur téléphone, ×2.3 sur ordinateur (plus fines à mesure qu'elles sont nombreuses)
-  const density = large ? 2.3 : 1.4
+  // nombre de touches de pinceau : ×1.25 sur téléphone, ×2 sur ordinateur (plus fines à mesure qu'elles sont nombreuses)
+  const density = large ? 2 : 1.25
   const scene = new THREE.Scene()
   const fog = new THREE.Color('#c9cbe0')
   const camera = new THREE.PerspectiveCamera(60, 1, 0.05, 200)
@@ -898,6 +961,27 @@ export function startGiverny(canvas: HTMLCanvasElement, opts: { onProgress?: (s:
     houseGeos.forEach((g) => g.dispose())
     Object.values(houseMats).forEach((m) => m.dispose())
   })
+
+  // Derrière les arbres : un rideau sombre (aucun trou vers le ciel), puis les collines de Giverny au loin
+  const ribbon = (k: number, height: (u: number) => number, color: string) => {
+    const M = 480
+    const pos: number[] = []
+    const idx: number[] = []
+    for (let m = 0; m <= M; m++) {
+      const [x, z] = edgeAtU(m / M, k)
+      pos.push(x, 0, z, x, height(m / M), z)
+      if (m < M) idx.push(m * 2, m * 2 + 1, m * 2 + 2, m * 2 + 1, m * 2 + 3, m * 2 + 2)
+    }
+    const g = new THREE.BufferGeometry()
+    g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3))
+    g.setIndex(idx)
+    const m = new THREE.MeshBasicMaterial({ color, side: THREE.DoubleSide })
+    const mesh = new THREE.Mesh(g, m)
+    scene.add(mesh)
+    cleanups.push(() => (g.dispose(), m.dispose()))
+  }
+  ribbon(1.46, (u) => 6.5 + 2 * Math.sin(u * 61) + 1.2 * Math.sin(u * 137), '#33503f')
+  ribbon(1.85, (u) => 13 + 5 * Math.sin(u * Math.PI * 4 + 1) + 2 * Math.sin(u * 29), '#93a6a6')
 
   const sky = new THREE.Mesh(new THREE.SphereGeometry(90, 32, 16), skyMaterial())
   scene.add(sky)
