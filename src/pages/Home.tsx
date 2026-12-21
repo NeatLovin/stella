@@ -5,7 +5,7 @@ import { Link } from 'react-router-dom'
 import { useSettings, useShowWelcome } from '../context'
 import { Page } from '../components/Page'
 import { PhotoWall } from '../components/PhotoWall'
-import { AdventCard } from '../components/Advent'
+import { AdventCard, CouponsCard } from '../components/Advent'
 import { BackupButton } from '../components/Backup'
 import { BinaryStar } from '../components/BinaryStar'
 import { DedicationInbox, DedicationsButton } from '../components/Dedications'
@@ -169,6 +169,13 @@ export function Home() {
           {advent_live && isDecember(todayISO()) && (
             <motion.div variants={rise} className="flex flex-col">
               <AdventCard />
+            </motion.div>
+          )}
+
+          {/* Après décembre : les bons restent utilisables jusqu'à la fin de l'hiver */}
+          {advent_live && !isDecember(todayISO()) && (
+            <motion.div variants={rise} className="flex flex-col">
+              <CouponsCard />
             </motion.div>
           )}
 

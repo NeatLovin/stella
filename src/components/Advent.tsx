@@ -8,6 +8,7 @@ import {
   adventDate,
   adventDayOf,
   adventYear,
+  isDecember,
   DAYS,
   isUnlocked,
   readOpened,
@@ -22,7 +23,7 @@ import {
   type AdventState,
 } from '../lib/advent'
 import { api, type ReasonAuthor } from '../lib/api'
-import { formatLong, todayISO } from '../lib/dates'
+import { formatLong, todayISO, type ISODate } from '../lib/dates'
 import { letterboxdUrl, posterUrl, type Film } from '../lib/films'
 import { readMe, writeMe, otherOf } from '../lib/me'
 import { EASE_OUT, SPRING, SPRING_POP } from '../lib/motion'
@@ -672,7 +673,9 @@ function CouponList({
             </>
           )}
         </h3>
-        <p className="mt-1 text-sm text-mist">Valables quand tu veux, sans date d’expiration. Touche un bon pour l’ouvrir.</p>
+        <p className="mt-1 text-sm text-mist">
+          Valables jusqu’à la fin de l’hiver{days[0] ? ` (${couponDeadlineLabel(days[0].date)})` : ''}. Touche un bon pour l’ouvrir.
+        </p>
 
         <ul className="mt-4 space-y-2.5">
           {sorted.map((d, i) => {
@@ -1031,7 +1034,7 @@ function Coupon({ day, state, onPatch }: { day: AdventDay; state?: AdventState; 
       <div className="relative overflow-hidden rounded-2xl border-2 border-dashed border-gold/60 bg-gold/[0.06] px-5 py-6 text-center">
         <p className="text-[0.7rem] tracking-[0.4em] text-gold uppercase">Bon pour</p>
         <p className="font-display mt-2 text-[1.9rem] leading-tight">{day.extra?.coupon ?? day.title}</p>
-        <p className="mt-3 text-xs text-mist">Valable quand tu veux · sans date d’expiration</p>
+        <p className="mt-3 text-xs text-mist">Valable quand tu veux, jusqu’à la fin de l’hiver ({couponDeadlineLabel(day.date)})</p>
         <AnimatePresence>
           {used && (
             <motion.span
@@ -1641,4 +1644,109 @@ function treeDecor() {
     { x: 202, y: 392, w: 16, h: 26, c: '#7da2ff', r: '#ffb3d1' },
   ]
   return { sky, garlands, gifts }
+}
+
+// ---------- Les bons après décembre ----------
+
+/** Les bons restent utilisables jusqu'à la fin de l'hiver : le 20 mars de l'année suivante */
+export const couponDeadline = (adventDateISO: string): ISODate => `${Number(adventDateISO.slice(0, 4)) + 1}-03-20`
+const couponDeadlineLabel = (adventDateISO: string) => `le ${formatLong(couponDeadline(adventDateISO))}`
+
+/**
+ * Carte « Mes bons » sur l'accueil après décembre : tant qu'il reste des bons à utiliser
+ * et jusqu'à la fin de l'hiver. Ouvre la liste des bons et chaque bon, comme dans le calendrier.
+ */
+export function CouponsCard() {
+  const today = todayISO()
+  // De janvier à mars, les bons sont ceux du décembre précédent
+  const year = Number(today.slice(5, 7)) <= 3 ? Number(today.slice(0, 4)) - 1 : Number(today.slice(0, 4))
+  const deadline = couponDeadline(adventDate(year, 1))
+  const active = !isDecember(today) && today <= deadline
+  const [data, setData] = useState<{ days: AdventDay[]; state: AdventState[] } | null>(null)
+  const [list, setList] = useState(false)
+  const [selected, setSelected] = useState<AdventDay | null>(null)
+  const root = useRef<HTMLDivElement>(null)
+
+  useEffect(() => {
+    if (!active) return
+    let alive = true
+    Promise.all([api.getAdventDays(year), api.getAdventState(year)])
+      .then(([days, state]) => alive && setData({ days, state }))
+      .catch(() => undefined)
+    return () => {
+      alive = false
+    }
+  }, [active, year])
+
+  if (!active || !data) return null
+  const stateOf = (date: string) => data.state.find((x) => x.date === date)
+  const coupons = data.days.filter((d) => d.kind === 'bon' && stateOf(d.date)?.opened_at).sort((a, b) => a.date.localeCompare(b.date))
+  const left = coupons.filter((d) => !stateOf(d.date)?.used_at).length
+  if (left === 0 && !list && !selected) return null
+
+  const patchState = async (date: string, patch: Partial<Omit<AdventState, 'date'>>) => {
+    setData((d) => {
+      if (!d) return d
+      const cur = d.state.find((x) => x.date === date) ?? { date, opened_at: null, used_at: null, answer: null }
+      return { ...d, state: [...d.state.filter((x) => x.date !== date), { ...cur, ...patch }] }
+    })
+    await api.setAdventState(date, patch)
+  }
+
+  return (
+    <>
+      <button
+        type="button"
+        onClick={() => setList(true)}
+        className="press glass mt-8 flex items-center gap-3 self-start rounded-2xl px-5 py-3.5 text-left"
+      >
+        <span className="text-2xl" aria-hidden>
+          🎟️
+        </span>
+        <span>
+          <span className="block font-display text-xl leading-tight">Mes bons</span>
+          <span className="block text-sm text-mist">
+            {left} à utiliser · jusqu’au {formatLong(deadline)}
+          </span>
+        </span>
+      </button>
+      {createPortal(
+        <AnimatePresence>
+          {(list || selected) && (
+            <motion.div
+              ref={root}
+              className="fixed inset-0 z-[62] outline-none"
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+            >
+              <AnimatePresence>
+                {list && !selected && (
+                  <CouponList
+                    days={coupons}
+                    stateOf={stateOf}
+                    onClose={() => setList(false)}
+                    onPick={(d) => setSelected(d)}
+                  />
+                )}
+              </AnimatePresence>
+              <AnimatePresence>
+                {selected && (
+                  <DayCard
+                    key={selected.date}
+                    day={selected}
+                    state={stateOf(selected.date)}
+                    onClose={() => setSelected(null)}
+                    onPatch={(patch) => patchState(selected.date, patch)}
+                    onPlay={() => undefined}
+                  />
+                )}
+              </AnimatePresence>
+            </motion.div>
+          )}
+        </AnimatePresence>,
+        document.body,
+      )}
+    </>
+  )
 }
