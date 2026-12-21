@@ -12,7 +12,19 @@ const touch = () => window.matchMedia?.('(pointer: coarse)').matches ?? false
 
 export function GivernyGarden({ open, onClose }: { open: boolean; onClose: () => void }) {
   const root = useRef<HTMLDivElement>(null)
-  useDialog(open, root, onClose)
+  // Échap sert d'abord à libérer la souris capturée : on ne ferme pas le jardin sur ce même appui
+  const unlockedAt = useRef(0)
+  useEffect(() => {
+    const f = () => {
+      if (!document.pointerLockElement) unlockedAt.current = performance.now()
+    }
+    document.addEventListener('pointerlockchange', f)
+    return () => document.removeEventListener('pointerlockchange', f)
+  }, [])
+  useDialog(open, root, () => {
+    if (document.pointerLockElement || performance.now() - unlockedAt.current < 400) return
+    onClose()
+  })
   useEffect(() => {
     if (!open) return
     document.body.dataset.playing = '1'
@@ -124,7 +136,7 @@ function Garden({ onClose }: { onClose: () => void }) {
             exit={{ opacity: 0 }}
           >
             {desktop
-              ? 'Bouge la souris pour regarder autour de toi · Z Q S D (ou W A S D, ou les flèches) pour te promener · molette pour zoomer'
+              ? 'Bouge la souris pour regarder autour de toi · Z Q S D (ou W A S D, ou les flèches) pour te promener · molette pour zoomer · Échap pour libérer la souris'
               : 'Joystick pour te promener où tu veux · glisse le doigt pour regarder autour de toi · pince pour zoomer'}
           </motion.p>
         )}

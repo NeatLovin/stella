@@ -682,12 +682,20 @@ export function startGiverny(canvas: HTMLCanvasElement, opts: { onProgress?: (s:
     camera.updateProjectionMatrix()
   }
   // Souris (ordinateur) : on tourne la tête rien qu'en bougeant la souris, sans cliquer.
-  // Près des bords gauche/droit de l'écran, on continue de tourner (la souris ne peut pas sortir de l'écran).
-  let edge = 0
+  // La souris est « capturée » (Pointer Lock, comme dans les jeux PC) : elle ne bute plus contre les bords
+  // de l'écran et le regard ne tourne que quand on la bouge. Échap la libère.
+  const fineMouse = window.matchMedia?.('(pointer: fine)').matches ?? false
+  const lock = () => {
+    if (!fineMouse || disposed || document.pointerLockElement === canvas) return
+    try {
+      const p = canvas.requestPointerLock() as unknown as Promise<void> | undefined
+      p?.catch?.(() => {})
+    } catch {
+      /* navigateur sans Pointer Lock : le regard à la souris marche quand même, sans capture */
+    }
+  }
+  const lockChange = () => (fresh = true)
   const hover = (e: PointerEvent) => {
-    const r = canvas.getBoundingClientRect()
-    const nx = (e.clientX - r.left) / r.width
-    edge = nx < 0.07 ? (0.07 - nx) / 0.07 : nx > 0.93 ? -(nx - 0.93) / 0.07 : 0
     // la souris qui entre dans la fenêtre fait un grand saut : on l'ignore, et on borne chaque mouvement
     if (fresh) {
       fresh = false
@@ -699,12 +707,9 @@ export function startGiverny(canvas: HTMLCanvasElement, opts: { onProgress?: (s:
     pitch = THREE.MathUtils.clamp(pitch - THREE.MathUtils.clamp(e.movementY, -80, 80) * k, -1.1, 1.1)
   }
   let fresh = true
-  const leave = () => {
-    edge = 0
-    fresh = true
-  }
+  const leave = () => (fresh = true)
   const down = (e: PointerEvent) => {
-    if (e.pointerType === 'mouse') return
+    if (e.pointerType === 'mouse') return lock()
     pointers.set(e.pointerId, { x: e.clientX, y: e.clientY })
     canvas.setPointerCapture(e.pointerId)
     if (pointers.size === 2) pinch = dist()
@@ -742,6 +747,7 @@ export function startGiverny(canvas: HTMLCanvasElement, opts: { onProgress?: (s:
     if (!MOVE_KEYS.includes(e.code)) return
     e.preventDefault()
     keys.add(e.code)
+    lock()
     if (!['ArrowLeft', 'ArrowRight'].includes(e.code)) auto = false
   }
   const keyup = (e: KeyboardEvent) => keys.delete(e.code)
@@ -752,6 +758,8 @@ export function startGiverny(canvas: HTMLCanvasElement, opts: { onProgress?: (s:
   canvas.addEventListener('wheel', wheel, { passive: false })
   canvas.addEventListener('pointerleave', leave)
   window.addEventListener('blur', leave)
+  document.addEventListener('pointerlockchange', lockChange)
+  lock() // si le clic d'ouverture du jardin vient d'avoir lieu, la souris est capturée tout de suite
   window.addEventListener('keydown', keydown)
   window.addEventListener('keyup', keyup)
   cleanups.push(() => {
@@ -762,6 +770,8 @@ export function startGiverny(canvas: HTMLCanvasElement, opts: { onProgress?: (s:
     canvas.removeEventListener('wheel', wheel)
     canvas.removeEventListener('pointerleave', leave)
     window.removeEventListener('blur', leave)
+    document.removeEventListener('pointerlockchange', lockChange)
+    if (document.pointerLockElement === canvas) document.exitPointerLock()
     window.removeEventListener('keydown', keydown)
     window.removeEventListener('keyup', keyup)
   })
@@ -819,7 +829,7 @@ export function startGiverny(canvas: HTMLCanvasElement, opts: { onProgress?: (s:
     const kf = (keys.has('ArrowUp') || keys.has('KeyW') || keys.has('KeyZ') ? 1 : 0) - (keys.has('ArrowDown') || keys.has('KeyS') ? 1 : 0)
     const ks = (keys.has('KeyD') ? 1 : 0) - (keys.has('KeyA') || keys.has('KeyQ') ? 1 : 0)
     const turn = (keys.has('ArrowLeft') ? 1 : 0) - (keys.has('ArrowRight') ? 1 : 0)
-    yaw += turn * dt * 1.7 + edge * dt * 1.5
+    yaw += turn * dt * 1.7
     let fwd = THREE.MathUtils.clamp(stick.y + kf, -1, 1)
     let side = THREE.MathUtils.clamp(stick.x + ks, -1, 1)
     const mag = Math.hypot(fwd, side)
