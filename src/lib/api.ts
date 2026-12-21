@@ -17,6 +17,7 @@ export interface Settings {
   /** Message de la carte du lys (paragraphes séparés par une ligne vide) */
   lily_message: string
   /** Message de la carte du glaïeul (paragraphes séparés par une ligne vide) */
+  giverny_message: string
   glaieul_message: string
   /** Message de la carte du nymphéa (paragraphes séparés par une ligne vide) */
   nymphea_message: string
@@ -198,6 +199,7 @@ function createSupabaseApi(): Api {
         lily_message: map.lily_message ?? '',
         glaieul_message: map.glaieul_message ?? '',
         nymphea_message: map.nymphea_message ?? '',
+        giverny_message: map.giverny_message ?? '',
         advent_live: map.advent_live?.trim().toLowerCase() === 'oui',
       }
     },

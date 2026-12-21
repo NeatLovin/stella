@@ -1,7 +1,9 @@
 import { AnimatePresence, motion } from 'motion/react'
 import { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
+import { useSettings } from '../context'
 import { useDialog } from '../hooks/useDialog'
+import { useSpotifyLoop } from '../hooks/useSpotifyLoop'
 import { FLOWERS, isBloomed, isSecretDate, type FlowerId } from '../lib/flowers'
 import type { GivernyHandle } from '../lib/giverny/scene'
 import { GlaieulFlower } from './GlaieulFlower'
@@ -15,7 +17,11 @@ const large = () => Math.min(window.innerWidth, window.innerHeight) >= 700
 const touch = () => window.matchMedia?.('(pointer: coarse)').matches ?? false
 
 // Le jardin de Giverny peint en 3D, où l'on se promène. Prototype (page cachée #/giverny).
-// three.js n'est chargé qu'à l'ouverture.
+// three.js n'est chargé qu'à l'ouverture. On commence dans la maison, devant la porte d'entrée
+// où un mot est collé ; on sort dans le jardin en touchant l'écran (ou E sur ordinateur).
+
+/** Max Richter – On the Nature of Daylight */
+const GARDEN_TRACK = 'spotify:track:56oReVXIfUO9xkX7pHmEU0'
 
 export function GivernyGarden({ open, onClose }: { open: boolean; onClose: () => void }) {
   const root = useRef<HTMLDivElement>(null)
@@ -74,11 +80,12 @@ function Garden({ onClose }: { onClose: () => void }) {
   const garden = useRef<GivernyHandle | null>(null)
   const [ready, setReady] = useState(false)
   const [failed, setFailed] = useState(false)
-  const [auto, setAuto] = useState(true)
-  const [hint, setHint] = useState(true)
+  const [hint, setHint] = useState(false)
   const desktop = large() && !touch()
-  const autoRef = useRef(true)
-  autoRef.current = auto
+  // porte de la maison → ouverture → jardin
+  const [phase, setPhase] = useState<'door' | 'opening' | 'garden'>('door')
+  const [wantIn, setWantIn] = useState(false)
+  const music = useSpotifyLoop(GARDEN_TRACK)
   // Fleurs cachées dans le jardin : la plus proche, et celle qu'on a ouverte
   const [near, setNear] = useState<FlowerId | null>(null)
   const [openFlower, setOpenFlower] = useState<FlowerId | null>(null)
@@ -95,12 +102,49 @@ function Garden({ onClose }: { onClose: () => void }) {
     // la fleur a retiré le drapeau « jeu en cours » en se fermant : on le remet pour le jardin
     document.body.dataset.playing = '1'
   }
-  const openRef = useRef(openIt)
-  openRef.current = openIt
+  // Sortir de la maison : la porte s'ouvre, le jardin reprend vie, la musique commence
+  const enter = () => {
+    if (phase !== 'door') return
+    if (!ready) {
+      setWantIn(true) // le jardin finit de se préparer : on sortira dès qu'il est prêt
+      music.start()
+      return
+    }
+    garden.current?.setPaused(false)
+    garden.current?.lockPointer()
+    music.start()
+    setPhase('opening')
+  }
   useEffect(() => {
-    // ordinateur : E ou Entrée pour ouvrir la fleur devant soi
+    if (wantIn && ready && phase === 'door') {
+      garden.current?.setPaused(false)
+      setPhase('opening')
+    }
+  }, [wantIn, ready, phase])
+  useEffect(() => {
+    if (phase !== 'opening') return
+    const t = window.setTimeout(() => {
+      setPhase('garden')
+      setHint(true) // le mode d'emploi n'apparaît qu'une fois dehors
+    }, 1900)
+    return () => clearTimeout(t)
+  }, [phase])
+  useEffect(() => {
+    if (!hint) return
+    const t = window.setTimeout(() => setHint(false), 9000)
+    return () => clearTimeout(t)
+  }, [hint])
+
+  const keysRef = useRef({ openIt, enter, toggle: music.toggle, phase })
+  keysRef.current = { openIt, enter, toggle: music.toggle, phase }
+  useEffect(() => {
+    // ordinateur : E ou Entrée pour sortir de la maison, puis pour ouvrir la fleur devant soi ; M pour la musique
     const onKey = (e: KeyboardEvent) => {
-      if (e.code === 'KeyE' || e.code === 'Enter') openRef.current()
+      const k = keysRef.current
+      if (e.code === 'KeyM') return k.toggle()
+      if (e.code !== 'KeyE' && e.code !== 'Enter') return
+      if (k.phase === 'door') k.enter()
+      else if (k.phase === 'garden') k.openIt()
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
@@ -115,20 +159,19 @@ function Garden({ onClose }: { onClose: () => void }) {
         handle = startGiverny(canvas.current, {
           stations: FLOWERS.map((f) => ({ id: f.id, bloomed: isBloomed(f) })),
           onNear: setNear,
-          // -1 : la balade guidée s'est arrêtée (fin de l'allée ou on a pris la main)
-          onProgress: (s) => {
-            if (s < 0 && autoRef.current) setAuto(false)
-          },
         })
-        if (!handle) setFailed(true)
-        else setReady(true)
         garden.current = handle
+        if (!handle) return setFailed(true)
+        // dans la maison, le jardin attend derrière la porte (quelques images pour tout préparer, puis pause)
+        const h = handle
+        window.setTimeout(() => {
+          if (!cancelled && keysRef.current.phase === 'door') h.setPaused(true)
+          setReady(true)
+        }, 600)
       })
       .catch(() => setFailed(true))
-    const t = window.setTimeout(() => setHint(false), 8000)
     return () => {
       cancelled = true
-      clearTimeout(t)
       handle?.stop()
       garden.current = null
     }
@@ -143,15 +186,33 @@ function Garden({ onClose }: { onClose: () => void }) {
         className="absolute inset-0 block h-full w-full cursor-none touch-none"
         onPointerDown={() => setHint(false)}
       />
-      {!ready && !failed && (
-        <p className="absolute inset-x-0 top-1/2 -translate-y-1/2 animate-pulse text-center font-display text-xl italic text-night/70">
-          On prépare les pinceaux…
-        </p>
-      )}
-      {failed && <p className="absolute inset-x-0 top-1/3 px-6 text-center text-night">Le jardin n’a pas pu s’ouvrir sur cet appareil.</p>}
+      {failed && phase !== 'door' && <p className="absolute inset-x-0 top-1/3 px-6 text-center text-night">Le jardin n’a pas pu s’ouvrir sur cet appareil.</p>}
 
-      <div className="pointer-events-none absolute inset-x-0 top-0 flex items-center justify-between px-4 pt-[max(0.75rem,env(safe-area-inset-top))]">
+      <AnimatePresence>
+        {phase !== 'garden' && (
+          <HouseDoor
+            key="door"
+            opening={phase === 'opening'}
+            ready={ready || failed}
+            waiting={wantIn && !ready}
+            desktop={desktop}
+            onEnter={enter}
+          />
+        )}
+      </AnimatePresence>
+
+      <div className="pointer-events-none absolute inset-x-0 top-0 z-20 flex items-center justify-between px-4 pt-[max(0.75rem,env(safe-area-inset-top))]">
         <span className="font-display rounded-full bg-night/35 px-3 py-1 text-lg italic text-starlight backdrop-blur">Giverny</span>
+        <span className="flex gap-2">
+        <button
+          type="button"
+          onClick={music.toggle}
+          aria-label={music.muted ? 'Remettre la musique' : 'Couper la musique'}
+          title={desktop ? 'M pour couper ou remettre la musique' : undefined}
+          className="pointer-events-auto flex h-11 w-11 items-center justify-center rounded-full bg-night/40 text-starlight backdrop-blur"
+        >
+          <IconSound muted={music.muted} />
+        </button>
         <button
           type="button"
           onClick={onClose}
@@ -160,10 +221,11 @@ function Garden({ onClose }: { onClose: () => void }) {
         >
           ×
         </button>
+        </span>
       </div>
 
       <AnimatePresence>
-        {hint && ready && (
+        {hint && phase === 'garden' && (
           <motion.p
             className="pointer-events-none absolute inset-x-6 top-1/2 mx-auto max-w-sm -translate-y-1/2 rounded-2xl bg-night/45 px-4 py-3 text-center text-sm leading-relaxed text-starlight backdrop-blur"
             initial={{ opacity: 0, y: 8 }}
@@ -171,14 +233,14 @@ function Garden({ onClose }: { onClose: () => void }) {
             exit={{ opacity: 0 }}
           >
             {desktop
-              ? 'Bouge la souris pour regarder autour de toi · Z Q S D (ou W A S D, ou les flèches) pour te promener · molette pour zoomer · Échap pour libérer la souris · des fleurs bleues se cachent dans le jardin ✦'
+              ? 'Bouge la souris pour regarder autour de toi · Z Q S D (ou W A S D, ou les flèches) pour te promener · molette pour zoomer · M pour la musique · Échap pour libérer la souris · des fleurs bleues se cachent dans le jardin ✦'
               : 'Joystick pour te promener où tu veux · glisse le doigt pour regarder autour de toi · pince pour zoomer · des fleurs bleues se cachent dans le jardin ✦'}
           </motion.p>
         )}
       </AnimatePresence>
 
       <AnimatePresence>
-        {ready && nearFlower && !openFlower && (
+        {phase === 'garden' && nearFlower && !openFlower && (
           <motion.div
             key={nearFlower.id}
             className="pointer-events-none absolute inset-x-0 bottom-[calc(max(1.25rem,env(safe-area-inset-bottom))+9rem)] flex justify-center px-6"
@@ -213,31 +275,17 @@ function Garden({ onClose }: { onClose: () => void }) {
       <LilyEgg open={openFlower === 'lys'} onClose={closeFlower} />
       <NympheaFlower open={openFlower === 'nymphea'} onClose={closeFlower} />
 
-      {ready && (
-        <div className="pointer-events-none absolute inset-x-0 bottom-0 flex items-end justify-between px-5 pb-[max(1.25rem,env(safe-area-inset-bottom))]">
-          {desktop ? (
-            <span />
-          ) : (
-            <Joystick
-              onChange={(x, y) => {
-                garden.current?.setStick(x, y)
-                if (x || y) setHint(false)
-              }}
-            />
-          )}
-          <button
-            type="button"
-            className="pointer-events-auto rounded-full bg-night/45 px-5 py-2.5 text-sm text-starlight backdrop-blur"
-            onClick={() => {
-              const next = !auto
-              setAuto(next)
-              garden.current?.setAuto(next)
+      {phase === 'garden' && !desktop && (
+        <div className="pointer-events-none absolute inset-x-0 bottom-0 flex items-end px-5 pb-[max(1.25rem,env(safe-area-inset-bottom))]">
+          <Joystick
+            onChange={(x, y) => {
+              garden.current?.setStick(x, y)
+              if (x || y) setHint(false)
             }}
-          >
-            {auto ? '⏸ Pause' : '▶ Se balader'}
-          </button>
+          />
         </div>
       )}
+      {music.host}
     </div>
   )
 }
@@ -287,5 +335,105 @@ function Joystick({ onChange }: { onChange: (x: number, y: number) => void }) {
         style={{ transform: `translate(calc(-50% + ${knob.x}px), calc(-50% + ${knob.y}px))` }}
       />
     </div>
+  )
+}
+
+function IconSound({ muted }: { muted: boolean }) {
+  return (
+    <svg viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+      <path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z" fill="currentColor" stroke="none" />
+      {muted ? (
+        <path d="m16 9.5 5 5m0-5-5 5" />
+      ) : (
+        <>
+          <path d="M15.5 9a4 4 0 0 1 0 6" />
+          <path d="M18 6.5a7.5 7.5 0 0 1 0 11" />
+        </>
+      )}
+    </svg>
+  )
+}
+
+/**
+ * L'intérieur de la maison de Monet, juste derrière la porte d'entrée : murs peints, porte vitrée
+ * à deux battants qui laisse deviner la lumière du jardin, et un mot pour Sarah collé dessus.
+ */
+function HouseDoor({ opening, ready, waiting, desktop, onEnter }: { opening: boolean; ready: boolean; waiting: boolean; desktop: boolean; onEnter: () => void }) {
+  const { her_name, his_name, giverny_message } = useSettings()
+  const paragraphs = (giverny_message || 'Bienvenue chez Monet.').split(/\n\s*\n/).filter(Boolean)
+  const leaf = (side: 'left' | 'right') => (
+    <div
+      className="door-leaf relative h-full flex-1"
+      style={{
+        transformOrigin: side === 'left' ? 'left center' : 'right center',
+        transform: opening ? `rotateY(${side === 'left' ? -105 : 105}deg)` : 'rotateY(0deg)',
+        transition: 'transform 1.5s cubic-bezier(.6,.05,.3,1) .15s',
+      }}
+    >
+      {/* vitres du haut : la lumière du jardin à travers le verre */}
+      <div className="absolute inset-x-[9%] top-[5%] grid h-[52%] grid-cols-2 grid-rows-3 gap-[6px]">
+        {Array.from({ length: 6 }, (_, i) => (
+          <span key={i} className="door-glass rounded-[2px]" />
+        ))}
+      </div>
+      {/* panneau du bas */}
+      <div className="absolute inset-x-[12%] bottom-[5%] top-[62%] rounded-sm border-[3px] border-[#3f6f90]/60 shadow-[inset_0_0_18px_rgba(10,30,50,.25)]" />
+      {/* poignée */}
+      <span className={`absolute top-[57%] h-4 w-4 rounded-full bg-[#d9b35a] shadow ${side === 'left' ? 'right-[7%]' : 'left-[7%]'}`} />
+    </div>
+  )
+  return (
+    <motion.div
+      className="house-wall absolute inset-0 z-10 flex flex-col items-center justify-center overflow-hidden px-4 pb-[max(1rem,env(safe-area-inset-bottom))] pt-[max(4rem,env(safe-area-inset-top))]"
+      initial={{ opacity: 1 }}
+      exit={{ opacity: 0, transition: { duration: 0.6 } }}
+      onClick={() => ready && onEnter()}
+      style={{ cursor: 'pointer' }}
+    >
+      {/* estampes japonaises aux murs, comme dans la maison de Monet (grands écrans) */}
+      {[
+        'left-[6%] top-[22%] h-[26%] w-[11%]',
+        'left-[19%] top-[30%] h-[18%] w-[9%]',
+        'right-[6%] top-[22%] h-[26%] w-[11%]',
+        'right-[19%] top-[30%] h-[18%] w-[9%]',
+      ].map((c, i) => (
+        <span key={i} aria-hidden className={`print-frame absolute hidden md:block ${c}`} style={{ ['--h' as string]: `${(i * 47) % 360}deg` }} />
+      ))}
+      {/* la porte à deux battants */}
+      <div className="relative flex h-[min(78svh,720px)] w-[min(92vw,470px)] gap-[4px] rounded-t-md border-[10px] border-[#3f6f90] bg-[#2f5a78] p-[4px] shadow-[0_30px_80px_rgba(20,30,40,.45)] [perspective:1400px]">
+        <div className="garden-light pointer-events-none absolute inset-0 rounded-t-sm" style={{ opacity: opening ? 1 : 0, transition: 'opacity 1.2s ease .3s' }} />
+        {leaf('left')}
+        {leaf('right')}
+
+        {/* le mot collé sur la porte */}
+        <div
+          className="absolute left-1/2 top-[14%] z-10 w-[86%] max-w-[380px]"
+          style={{ opacity: opening ? 0 : 1, transform: `translateX(-50%) rotate(-1.6deg) ${opening ? 'translateY(30px)' : ''}`, transition: 'opacity .5s, transform .5s' }}
+          onClick={(e) => e.stopPropagation()}
+        >
+          <span aria-hidden className="absolute -top-3 left-1/2 z-10 h-6 w-24 -translate-x-1/2 rotate-[3deg] bg-[#9fc3ff]/55 shadow-sm" />
+          <div className="note-paper max-h-[min(52svh,470px)] overflow-y-auto rounded-[3px] px-6 pb-6 pt-7 text-[#2a2620] shadow-[0_12px_30px_rgba(0,0,0,.35)]">
+            <p className="font-display text-2xl italic text-[#1f3fd8]">Pour {her_name || 'toi'} ✦</p>
+            {paragraphs.map((p, i) => (
+              <p key={i} className="mt-3 font-display text-[1.07rem] leading-relaxed">
+                {p}
+              </p>
+            ))}
+            {his_name && <p className="mt-4 text-right font-display text-lg italic">{his_name}</p>}
+          </div>
+        </div>
+      </div>
+
+      <p
+        className={`mt-5 rounded-full bg-night/55 px-5 py-2.5 text-center text-sm text-starlight backdrop-blur ${ready && !waiting ? 'animate-pulse' : ''}`}
+        style={{ opacity: opening ? 0 : 1, transition: 'opacity .4s' }}
+      >
+        {!ready || waiting
+          ? 'Le jardin se prépare… prends le temps de lire'
+          : desktop
+            ? 'Appuie sur E pour sortir dans le jardin ✦'
+            : 'Touche l’écran pour sortir dans le jardin ✦'}
+      </p>
+    </motion.div>
   )
 }

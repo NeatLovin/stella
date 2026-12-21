@@ -11,6 +11,7 @@ export const SettingsContext = createContext<Settings>({
   lily_message: '',
   glaieul_message: '',
   nymphea_message: '',
+  giverny_message: '',
 })
 export const useSettings = () => useContext(SettingsContext)
 

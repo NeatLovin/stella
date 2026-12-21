@@ -14,8 +14,10 @@ export type GivernyHandle = {
   setAuto: (on: boolean) => void
   /** joystick : x = pas de côté, y = avancer (+) / reculer (-), entre -1 et 1 */
   setStick: (x: number, y: number) => void
-  /** met le jardin en pause (une fleur est ouverte par-dessus) */
+  /** met le jardin en pause (une fleur ou la porte de la maison est par-dessus) */
   setPaused: (on: boolean) => void
+  /** capture la souris (à appeler pendant un clic ou un appui de touche) */
+  lockPointer: () => void
 }
 
 /** Les fleurs de « Nos fleurs », cachées dans le jardin */
@@ -1188,7 +1190,7 @@ export function startGiverny(
   })
 
   let baseFov = 60
-  let zoom = 1
+  let zoom = 1.25 // champ de vision le plus large par défaut
   const fit = () => {
     const w = canvas.clientWidth || 1
     const h = canvas.clientHeight || 1
@@ -1220,7 +1222,7 @@ export function startGiverny(
   let s = 0 // avancement de la balade guidée
   let yaw = Math.atan2(startTan.x, startTan.z) // regard, absolu
   let pitch = -0.06
-  let auto = true
+  let auto = false // plus de balade guidée : on se déplace soi-même
   let paused = false
   let lastLook = -10
   const stick = { x: 0, y: 0 }
@@ -1300,7 +1302,7 @@ export function startGiverny(
   }
   const MOVE_KEYS = ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'KeyW', 'KeyS', 'KeyA', 'KeyD', 'KeyZ', 'KeyQ']
   const keydown = (e: KeyboardEvent) => {
-    if (!MOVE_KEYS.includes(e.code)) return
+    if (paused || !MOVE_KEYS.includes(e.code)) return
     e.preventDefault()
     keys.add(e.code)
     lock()
@@ -1315,7 +1317,6 @@ export function startGiverny(
   canvas.addEventListener('pointerleave', leave)
   window.addEventListener('blur', leave)
   document.addEventListener('pointerlockchange', lockChange)
-  lock() // si le clic d'ouverture du jardin vient d'avoir lieu, la souris est capturée tout de suite
   window.addEventListener('keydown', keydown)
   window.addEventListener('keyup', keyup)
   cleanups.push(() => {
@@ -1511,6 +1512,7 @@ export function startGiverny(
       if (on && document.pointerLockElement === canvas) document.exitPointerLock()
       prev = performance.now()
     },
+    lockPointer: () => lock(),
     setStick: (x, y) => {
       stick.x = x
       stick.y = y
