@@ -3,6 +3,7 @@ import { useState } from 'react'
 import { GlaieulFlower } from '../components/GlaieulFlower'
 import { LilyEgg } from '../components/LilyEgg'
 import { LoveRose } from '../components/LoveRose'
+import { NympheaFlower } from '../components/NympheaFlower'
 import { Page } from '../components/Page'
 import { FLOWERS, isBloomed, type FlowerId } from '../lib/flowers'
 
@@ -43,6 +44,7 @@ export function Flowers() {
       <LoveRose open={open === 'jetaime'} onClose={() => setOpen(null)} />
       <GlaieulFlower open={open === 'glaieul'} onClose={() => setOpen(null)} />
       <LilyEgg open={open === 'lys'} onClose={() => setOpen(null)} />
+      <NympheaFlower open={open === 'nymphea'} onClose={() => setOpen(null)} />
     </Page>
   )
 }

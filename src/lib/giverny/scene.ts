@@ -14,7 +14,20 @@ export type GivernyHandle = {
   setAuto: (on: boolean) => void
   /** joystick : x = pas de côté, y = avancer (+) / reculer (-), entre -1 et 1 */
   setStick: (x: number, y: number) => void
+  /** met le jardin en pause (une fleur est ouverte par-dessus) */
+  setPaused: (on: boolean) => void
 }
+
+/** Les fleurs de « Nos fleurs », cachées dans le jardin */
+export type StationId = 'jetaime' | 'glaieul' | 'lys' | 'nymphea'
+export type StationState = { id: StationId; bloomed: boolean }
+const STATIONS: Record<StationId, { x: number; z: number; water?: boolean }> = {
+  jetaime: { x: -1.95, z: 8.5 }, // au bord de la Grande Allée, sous les arceaux de roses
+  glaieul: { x: 7.4, z: 12.5 }, // dans une allée de gravier du Clos normand
+  lys: { x: -3.6, z: -4.6 }, // sur la berge, au bout de l'allée
+  nymphea: { x: -0.3, z: -10.4, water: true }, // sur l'eau, à côté du pont japonais
+}
+const NEAR = 2.4
 
 /** Ordinateur ou grand écran : plus de touches, plus fines, rendu plus net */
 export const isLargeScreen = () => Math.min(window.innerWidth, window.innerHeight) >= 700
@@ -38,13 +51,26 @@ class Strokes {
     this.atlas = atlas
     this.fine = Math.pow(density, -0.3)
   }
+  /** petits cercles dégagés autour des fleurs de Sarah (rien d'autre n'y pousse) */
+  clearings: { x: number; z: number; r: number }[] = []
   add(p: THREE.Vector3, w: number, h: number, angle: number, col: THREE.Color, brush: BrushId, mode = MODE_BILLBOARD, sway = 0) {
+    if (p.y < 1.7) for (const c of this.clearings) if ((p.x - c.x) ** 2 + (p.z - c.z) ** 2 < c.r * c.r) return
     this.pos.push(p.x, p.y, p.z)
     this.size.push(w * this.fine, h * this.fine)
     this.rot.push(angle)
     this.color.push(col.r, col.g, col.b)
     this.uv.push(...this.atlas[brush])
     this.extra.push(mode, sway, Math.random() * 6.28)
+  }
+  /** agrandit les touches [from, to) autour d'un point (pour les fleurs de Sarah) */
+  scaleRange(from: number, to: number, cx: number, cy: number, cz: number, k: number) {
+    for (let i = from; i < to; i++) {
+      this.pos[i * 3] = cx + (this.pos[i * 3] - cx) * k
+      this.pos[i * 3 + 1] = cy + (this.pos[i * 3 + 1] - cy) * k
+      this.pos[i * 3 + 2] = cz + (this.pos[i * 3 + 2] - cz) * k
+      this.size[i * 2] *= k
+      this.size[i * 2 + 1] *= k
+    }
   }
   get count() {
     return this.rot.length
@@ -342,8 +368,9 @@ const WILLOWS = [
   { x: -9.5, z: -15.5, h: 6.5 },
 ]
 
-function buildGarden(S: Strokes, density: number) {
+function buildGarden(S: Strokes, density: number, stations: StationState[]) {
   const N = (n: number) => Math.round(n * density)
+  S.clearings = stations.filter((st) => !STATIONS[st.id].water).map((st) => ({ x: STATIONS[st.id].x, z: STATIONS[st.id].z, r: 0.8 }))
   let seed = 1840
   const r = () => {
     seed = (seed * 16807) % 2147483647
@@ -826,6 +853,89 @@ function buildGarden(S: Strokes, density: number) {
     S.add(v(x, 0.02, z), 0.2, 0.07, (r() - 0.5) * 0.5, col(['#efe0c4', '#f3d9b8', '#e6d3c9', '#c9b3d0', '#b7a8d6'][Math.floor(r() * 5)]), 'stroke', MODE_FLAT)
   }
 
+  // ---------- Les fleurs bleues de Sarah, cachées dans le jardin ----------
+  const BLUE = ['#2e5bff', '#4f7bff', '#7da2ff', '#1f3fd8', '#a9c0ff']
+  const STEM = ['#3f7a3a', '#5a8a44', '#2f6040']
+  const clearings = S.clearings
+  S.clearings = [] // les fleurs elles-mêmes poussent dans leur cercle
+  for (const st of stations) {
+    const { x: sx, z: sz, water } = STATIONS[st.id]
+    const base = water ? 0.06 : 0
+    const from = S.count
+    drawStation(st, sx, sz, base, water)
+    S.scaleRange(from, S.count, sx, 0, sz, water ? 1.5 : 1.4)
+  }
+  S.clearings = clearings
+  function drawStation(st: StationState, sx: number, sz: number, base: number, water?: boolean) {
+    // feuille de nymphéa sous la fleur d'eau
+    if (water)
+      for (let k = 0; k < 140; k++) {
+        const a = r() * Math.PI * 2
+        const d = Math.sqrt(r()) * 0.75
+        if (a > 5.6) continue // l'encoche de la feuille
+        S.add(v(sx + Math.cos(a) * d, 0.04, sz + Math.sin(a) * d), 0.2, 0.1, a, col(['#2e8a5a', '#1f6b4f', '#4aa36a'][k % 3]), 'stroke', MODE_FLAT)
+      }
+    // éclats d'étoiles qui flottent autour
+    for (let k = 0; k < 26; k++)
+      S.add(v(sx + (r() - 0.5) * 1.4, base + 0.3 + r() * (st.bloomed ? 1.6 : 0.9), sz + (r() - 0.5) * 1.4), 0.05, 0.05, 0, col(['#ffffff', '#cfe0ff', '#7da2ff'][k % 3]), 'dab', MODE_BILLBOARD, 0.05)
+    if (!st.bloomed) {
+      // bouton encore fermé : tige, sépales, goutte bleu nuit
+      const h = water ? 0.25 : 0.8
+      if (!water) for (let k = 0; k < 18; k++) S.add(v(sx, (k / 18) * h, sz), 0.035, 0.08, 0, col(STEM[k % 3]), 'stroke')
+      for (let k = 0; k < 70; k++) {
+        const t = r()
+        const rad = Math.sin(t * Math.PI) * 0.09 * (1 - t * 0.4)
+        const a = r() * Math.PI * 2
+        S.add(v(sx + Math.cos(a) * rad, base + h + t * 0.3, sz + Math.sin(a) * rad), 0.06, 0.09, (r() - 0.5) * 0.4, col(t < 0.2 ? STEM[k % 3] : ['#1f3fd8', '#2a3f9a', '#4f7bff'][k % 3]), 'dab')
+      }
+      return
+    }
+    if (st.id === 'glaieul') {
+      for (let k = 0; k < 40; k++) S.add(v(sx, (k / 40) * 1.6, sz), 0.04, 0.08, 0, col(STEM[k % 3]), 'stroke')
+      for (let k = 0; k < 6; k++) S.add(v(sx + (r() - 0.5) * 0.2, 0.4 + r() * 0.5, sz), 0.05, 0.6, (r() - 0.5) * 0.3, col(STEM[k % 3]), 'stroke') // feuilles en épée
+      for (let f = 0; f < 9; f++) {
+        const y = 0.95 + f * 0.085
+        const side = f % 2 ? 1 : -1
+        const fs = 0.13 * (1 - f / 14)
+        for (let k = 0; k < 26; k++) {
+          const a = r() * Math.PI * 2
+          const d = Math.sqrt(r()) * fs
+          S.add(v(sx + side * 0.05 + Math.cos(a) * d, y + Math.sin(a) * d * 0.8, sz + (r() - 0.5) * 0.06), 0.06, 0.05, a, col(d < fs * 0.3 ? '#f4f6ff' : BLUE[k % 5]), 'dab')
+        }
+      }
+    } else if (st.id === 'lys') {
+      for (let k = 0; k < 28; k++) S.add(v(sx, (k / 28) * 1.0, sz), 0.04, 0.08, 0, col(STEM[k % 3]), 'stroke')
+      for (let p6 = 0; p6 < 6; p6++) {
+        const a0 = (p6 / 6) * Math.PI * 2
+        for (let k = 0; k < 30; k++) {
+          const t = r()
+          const d = 0.05 + t * 0.26
+          const lift = Math.sin(t * Math.PI * 0.9) * 0.12 - t * t * 0.08 // pétales recourbés
+          S.add(v(sx + Math.cos(a0) * d, 1.02 + lift, sz + Math.sin(a0) * d), 0.06, 0.05, a0, col(t < 0.25 ? '#f4f6ff' : ['#a9c0ff', '#7da2ff', '#cfdcff', '#4f7bff'][k % 4]), 'dab')
+        }
+      }
+      for (let k = 0; k < 8; k++) S.add(v(sx + (r() - 0.5) * 0.06, 1.12 + r() * 0.08, sz + (r() - 0.5) * 0.06), 0.03, 0.03, 0, col('#f6d26a'), 'dab') // étamines
+    } else if (st.id === 'nymphea') {
+      for (let ring = 0; ring < 3; ring++)
+        for (let k = 0; k < 40; k++) {
+          const a = r() * Math.PI * 2
+          const d = 0.08 + ring * 0.07 + r() * 0.06
+          S.add(v(sx + Math.cos(a) * d, base + 0.06 + (2 - ring) * 0.06 + r() * 0.03, sz + Math.sin(a) * d), 0.07, 0.05, a, col(['#a9c0ff', '#7da2ff', '#f4f6ff', '#4f7bff'][k % 4]), 'dab')
+        }
+      for (let k = 0; k < 10; k++) S.add(v(sx + (r() - 0.5) * 0.06, base + 0.22, sz + (r() - 0.5) * 0.06), 0.03, 0.03, 0, col('#f6d26a'), 'dab')
+    } else {
+      // la rose « je t'aime »
+      for (let k = 0; k < 32; k++) S.add(v(sx, (k / 32) * 1.15, sz), 0.04, 0.08, 0, col(STEM[k % 3]), 'stroke')
+      for (let k = 0; k < 10; k++) S.add(v(sx + (r() - 0.5) * 0.3, 0.4 + r() * 0.5, sz + (r() - 0.5) * 0.15), 0.1, 0.06, r() * 6, col(STEM[k % 3]), 'comma')
+      for (let k = 0; k < 120; k++) {
+        const t = k / 120
+        const a = t * Math.PI * 9
+        const d = 0.02 + t * 0.17
+        S.add(v(sx + Math.cos(a) * d, 1.2 + (1 - t) * 0.1 + Math.sin(t * 3) * 0.02, sz + Math.sin(a) * d), 0.07, 0.06, a, col(t < 0.15 ? '#1f3fd8' : BLUE[k % 5]), 'dab')
+      }
+    }
+  }
+
   // Ciel peint : grandes touches crème, bleues, roses et lilas sur la voûte
   for (let k = 0; k < N(4200); k++) {
     const a = r() * Math.PI * 2
@@ -861,7 +971,10 @@ function hasWebGL() {
   }
 }
 
-export function startGiverny(canvas: HTMLCanvasElement, opts: { onProgress?: (s: number) => void } = {}): GivernyHandle | null {
+export function startGiverny(
+  canvas: HTMLCanvasElement,
+  opts: { onProgress?: (s: number) => void; stations?: StationState[]; onNear?: (id: StationId | null) => void } = {},
+): GivernyHandle | null {
   if (!hasWebGL()) return null
   let disposed = false
   let raf = 0
@@ -870,8 +983,8 @@ export function startGiverny(canvas: HTMLCanvasElement, opts: { onProgress?: (s:
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' })
   const large = isLargeScreen()
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2))
-  // nombre de touches de pinceau : ×1.25 sur téléphone, ×2 sur ordinateur (plus fines à mesure qu'elles sont nombreuses)
-  const density = large ? 2 : 1.25
+  // nombre de touches de pinceau : ×1.4 sur téléphone, ×2.3 sur ordinateur (plus fines à mesure qu'elles sont nombreuses)
+  const density = large ? 2.3 : 1.4
   const scene = new THREE.Scene()
   const fog = new THREE.Color('#c9cbe0')
   const camera = new THREE.PerspectiveCamera(60, 1, 0.05, 200)
@@ -879,7 +992,8 @@ export function startGiverny(canvas: HTMLCanvasElement, opts: { onProgress?: (s:
   const atlas = createBrushAtlas()
   const mat = strokeMaterial(atlas.texture, fog)
   const S = new Strokes(atlas.uv, density)
-  buildGarden(S, density)
+  const stations = opts.stations ?? []
+  buildGarden(S, density, stations)
   const strokes = S.mesh(mat)
   if (import.meta.env.VITE_DEMO) console.info('giverny strokes', S.count)
   scene.add(strokes.mesh)
@@ -983,6 +1097,56 @@ export function startGiverny(canvas: HTMLCanvasElement, opts: { onProgress?: (s:
   ribbon(1.46, (u) => 6.5 + 2 * Math.sin(u * 61) + 1.2 * Math.sin(u * 137), '#33503f')
   ribbon(1.85, (u) => 13 + 5 * Math.sin(u * Math.PI * 4 + 1) + 2 * Math.sin(u * 29), '#93a6a6')
 
+  // Halo bleu et étoile qui flotte au-dessus de chaque fleur : on les repère de loin
+  const glowTex = (() => {
+    const c = document.createElement('canvas')
+    c.width = c.height = 128
+    const g = c.getContext('2d')!
+    const grd = g.createRadialGradient(64, 64, 0, 64, 64, 64)
+    grd.addColorStop(0, 'rgba(255,255,255,1)')
+    grd.addColorStop(0.25, 'rgba(160,190,255,0.7)')
+    grd.addColorStop(1, 'rgba(46,91,255,0)')
+    g.fillStyle = grd
+    g.fillRect(0, 0, 128, 128)
+    return new THREE.CanvasTexture(c)
+  })()
+  const starTex = (() => {
+    const c = document.createElement('canvas')
+    c.width = c.height = 128
+    const g = c.getContext('2d')!
+    g.translate(64, 64)
+    g.fillStyle = '#ffffff'
+    g.shadowColor = '#7da2ff'
+    g.shadowBlur = 18
+    g.beginPath()
+    for (let i = 0; i < 8; i++) {
+      const rr = i % 2 ? 9 : 46
+      const a = (i / 8) * Math.PI * 2 - Math.PI / 2
+      g.lineTo(Math.cos(a) * rr, Math.sin(a) * rr)
+    }
+    g.closePath()
+    g.fill()
+    return new THREE.CanvasTexture(c)
+  })()
+  const glows = stations.map((st) => {
+    const { x, z, water } = STATIONS[st.id]
+    const y = water ? 0.45 : st.bloomed ? (st.id === 'glaieul' ? 1.8 : 1.55) : 1.25
+    const glow = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex, color: '#7da2ff', blending: THREE.AdditiveBlending, transparent: true, depthWrite: false, fog: false }))
+    glow.position.set(x, y, z)
+    glow.scale.setScalar(st.bloomed ? 1.8 : 1.1)
+    scene.add(glow)
+    const star = new THREE.Sprite(new THREE.SpriteMaterial({ map: starTex, transparent: true, depthWrite: false, fog: false }))
+    star.position.set(x, y + 0.9, z)
+    star.scale.setScalar(st.bloomed ? 0.45 : 0.28)
+    scene.add(star)
+    return { st, glow, star, y, x, z }
+  })
+  cleanups.push(() => {
+    glowTex.dispose()
+    starTex.dispose()
+    glows.forEach((g) => (g.glow.material.dispose(), g.star.material.dispose()))
+  })
+
   const sky = new THREE.Mesh(new THREE.SphereGeometry(90, 32, 16), skyMaterial())
   scene.add(sky)
   const grassMat = paintedSurface('grass')
@@ -1057,6 +1221,7 @@ export function startGiverny(canvas: HTMLCanvasElement, opts: { onProgress?: (s:
   let yaw = Math.atan2(startTan.x, startTan.z) // regard, absolu
   let pitch = -0.06
   let auto = true
+  let paused = false
   let lastLook = -10
   const stick = { x: 0, y: 0 }
   const keys = new Set<string>()
@@ -1077,7 +1242,7 @@ export function startGiverny(canvas: HTMLCanvasElement, opts: { onProgress?: (s:
   // de l'écran et le regard ne tourne que quand on la bouge. Échap la libère.
   const fineMouse = window.matchMedia?.('(pointer: fine)').matches ?? false
   const lock = () => {
-    if (!fineMouse || disposed || document.pointerLockElement === canvas) return
+    if (!fineMouse || disposed || paused || document.pointerLockElement === canvas) return
     try {
       const p = canvas.requestPointerLock() as unknown as Promise<void> | undefined
       p?.catch?.(() => {})
@@ -1211,12 +1376,17 @@ export function startGiverny(canvas: HTMLCanvasElement, opts: { onProgress?: (s:
     return best
   }
 
+  let lastNear: StationId | null = null
   const loop = (now: number) => {
     if (disposed) return
     // le premier horodatage d'animation peut précéder performance.now() : jamais de pas nul ou négatif
     const dt = THREE.MathUtils.clamp((now - prev) / 1000, 0.001, 0.05)
     prev = now
     const t = (now - t0) / 1000
+    if (paused) {
+      raf = requestAnimationFrame(loop)
+      return
+    }
 
     // entrées : joystick + clavier (ZQSD / WASD / flèches)
     const kf = (keys.has('ArrowUp') || keys.has('KeyW') || keys.has('KeyZ') ? 1 : 0) - (keys.has('ArrowDown') || keys.has('KeyS') ? 1 : 0)
@@ -1277,6 +1447,24 @@ export function startGiverny(canvas: HTMLCanvasElement, opts: { onProgress?: (s:
     waterMat.uniforms.uTime.value = t
     ;(sky.material as THREE.ShaderMaterial).uniforms.uTime.value = t
     sky.position.copy(camera.position)
+    // fleurs : halo qui respire, étoile qui flotte ; fleur la plus proche signalée à l'interface
+    let nearest: StationId | null = null
+    let nd = NEAR * NEAR
+    for (const g of glows) {
+      const pulse = 0.5 + 0.5 * Math.sin(t * 2 + g.x)
+      g.glow.material.opacity = g.st.bloomed ? 0.45 + pulse * 0.4 : 0.18 + pulse * 0.15
+      g.star.position.y = g.y + 0.85 + Math.sin(t * 1.4 + g.z) * 0.12
+      g.star.material.rotation = t * 0.4
+      const d = (g.x - pos.x) ** 2 + (g.z - pos.z) ** 2
+      if (d < nd) {
+        nd = d
+        nearest = g.st.id
+      }
+    }
+    if (nearest !== lastNear) {
+      lastNear = nearest
+      opts.onNear?.(nearest)
+    }
     composer.render()
     opts.onProgress?.(auto ? s : -1)
     raf = requestAnimationFrame(loop)
@@ -1314,6 +1502,14 @@ export function startGiverny(canvas: HTMLCanvasElement, opts: { onProgress?: (s:
         }
       }
       auto = on
+    },
+    setPaused: (on) => {
+      paused = on
+      keys.clear()
+      stick.x = stick.y = 0
+      vel.set(0, 0)
+      if (on && document.pointerLockElement === canvas) document.exitPointerLock()
+      prev = performance.now()
     },
     setStick: (x, y) => {
       stick.x = x
