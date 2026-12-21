@@ -593,21 +593,31 @@ function History({
         <>
           <dl className="mt-4 grid grid-cols-3 gap-3 text-center">
             <Stat label="Cycle moyen" value={`${h.avgCycle} j`} />
-            <Stat label="Règles" value={`${h.avgPeriod} j`} />
+            <Stat label="Règles" value={`${h.avgPeriod} j`} sub="en moyenne" />
             <Stat
-              label="Écart"
-              value={h.spread === null ? "–" : `${h.spread} j`}
+              label="Régularité"
+              value={h.spread === null ? "–" : h.spread <= 7 ? "Régulier" : "Variable"}
+              sub={h.spread === null ? undefined : `${h.shortest} à ${h.longest} j`}
+              small
             />
           </dl>
-          {h.spread !== null && (
+          {h.spread !== null && h.spread > 7 && (
             <p className="mt-3 text-sm leading-relaxed text-mist">
-              {h.spread <= 7
-                ? `Cycles réguliers : de ${h.shortest} à ${h.longest} jours.`
-                : `Cycles de ${h.shortest} à ${h.longest} jours. Jusqu’à 7 jours d’écart, on parle de cycles réguliers ; au-delà, c’est fréquent aussi, surtout en période de stress.`}
+              Plus de 7 jours d’écart entre cycles : c’est fréquent, surtout en période de stress.
             </p>
           )}
 
-          <ul className="mt-5 space-y-2.5" aria-label="Derniers cycles">
+          <div className="relative mt-5">
+          {/* Repère de la moyenne, en pointillés, sur toutes les barres */}
+          <div aria-hidden className="pointer-events-none absolute inset-y-0 right-[calc(4rem+0.75rem)] left-[calc(3.75rem+0.75rem)]">
+            <span
+              className="absolute -top-4 bottom-0 border-l border-dashed border-gold/50"
+              style={{ left: pct(h.avgCycle) }}
+            >
+              <span className="absolute -top-0.5 left-1 text-[0.65rem] whitespace-nowrap text-gold/80">moy. {h.avgCycle} j</span>
+            </span>
+          </div>
+          <ul className="space-y-2.5 pt-2" aria-label="Derniers cycles">
             {h.cycles.map((c, i) => {
               const f = factorsInCycle(symptoms, c.start, nextStartOf(c.start));
               return (
@@ -698,6 +708,7 @@ function History({
               </span>
             </li>
           </ul>
+          </div>
           <ul className="mt-4 flex flex-wrap gap-x-5 gap-y-2 text-xs text-mist">
             <Legend className="bg-rose" label="Règles" />
             <Legend className="bg-glow" label="Cycle" />
@@ -737,7 +748,7 @@ function History({
           ) : (
             <p className="mt-2 text-sm leading-relaxed text-mist">
               {hasSymptoms
-                ? "Rien de régulier pour l’instant. Il faut un symptôme noté au moins 3 fois, au même moment, sur 2 cycles."
+                ? "Rien de régulier pour l’instant."
                 : "Note tes ressentis quelques jours par cycle : ce qui revient au même moment apparaîtra ici."}
             </p>
           )}
@@ -809,86 +820,88 @@ const PHASE_SHORT: Record<PhaseKey, string> = {
   luteale: "Lutéale",
 };
 
-/** Carte « symptôme × phase » : plus la case est lumineuse, plus le symptôme revient dans cette phase */
+const PHASE_IN: Record<PhaseKey, string> = {
+  menstruelle: "pendant les règles",
+  folliculaire: "après les règles",
+  ovulation: "autour de l’ovulation",
+  luteale: "avant les règles",
+};
+
+/**
+ * « À quel moment du cycle » : une ligne par ressenti, quatre cases (une par phase) d'autant plus lumineuses
+ * que le ressenti y revient souvent, compte tenu de la durée de chaque phase. Les 6 plus fréquents d'abord.
+ */
 function PhaseMap({ rows }: { rows: ReturnType<typeof symptomsByPhase> }) {
+  const [all, setAll] = useState(false);
+  const shown = all ? rows : rows.slice(0, 6);
   return (
     <section aria-labelledby="phase-map" className="mt-8">
       <h3 id="phase-map" className="font-display text-xl">
         À quel moment du cycle
       </h3>
-      <p className="mt-1 text-sm text-mist">
-        Nombre de jours où chaque ressenti a été noté, par phase.
-      </p>
-      <table className="mt-4 w-full border-separate border-spacing-1 text-sm">
-        <thead>
-          <tr>
-            <th scope="col" className="sr-only">
-              Ressenti
-            </th>
-            {PHASES.map((p) => (
-              <th
-                key={p}
-                scope="col"
-                className="pb-1 text-center text-[0.7rem] font-normal text-mist"
-              >
-                <span
-                  className="mx-auto mb-1 block h-1.5 w-6 rounded-full"
-                  style={{ background: PHASE_COLOR[p] }}
-                  aria-hidden
-                />
-                {PHASE_SHORT[p]}
-              </th>
-            ))}
-          </tr>
-        </thead>
-        <tbody>
-          {rows.map((r) => {
-            const s = SYMPTOMS[r.id];
-            const max = Math.max(...PHASES.map((p) => r.counts[p]));
-            return (
-              <tr key={r.id}>
-                <th
-                  scope="row"
-                  className="pr-2 text-left font-normal whitespace-nowrap"
-                >
+      <p className="mt-1 text-sm text-mist">Plus la case est lumineuse, plus ça revient dans cette phase.</p>
+      <div className="mt-4 grid grid-cols-[minmax(0,1fr)_7.5rem] items-end gap-x-3 text-[0.65rem] text-mist">
+        <span />
+        <span className="grid grid-cols-4 gap-1 text-center">
+          {PHASES.map((p) => (
+            <span key={p}>
+              <span className="mx-auto mb-1 block h-1.5 w-5 rounded-full" style={{ background: PHASE_COLOR[p] }} aria-hidden />
+              {PHASE_SHORT[p]}
+            </span>
+          ))}
+        </span>
+      </div>
+      <ul className="mt-2 space-y-2">
+        {shown.map((r) => {
+          const s = SYMPTOMS[r.id];
+          const max = Math.max(...PHASES.map((p) => r.rates[p]), 0.0001);
+          return (
+            <li key={r.id} className="grid grid-cols-[minmax(0,1fr)_7.5rem] items-center gap-x-3">
+              <span className="min-w-0">
+                <span className="block truncate">
                   {s.emoji && <span aria-hidden>{s.emoji} </span>}
                   {s.label}
-                </th>
+                </span>
+                <span className="block text-xs text-mist">
+                  {r.peak ? `surtout ${PHASE_IN[r.peak]}` : "à n’importe quel moment"} · {r.total} j
+                </span>
+              </span>
+              <span className="grid grid-cols-4 gap-1" role="img" aria-label={`${s.label} : ${PHASES.map((p) => `${PHASE_LABEL[p]} ${r.counts[p]} jour${r.counts[p] > 1 ? "s" : ""}`).join(", ")}`}>
                 {PHASES.map((p) => {
-                  const n = r.counts[p];
+                  const k = r.rates[p] / max;
                   return (
-                    <td
+                    <span
                       key={p}
-                      className="h-9 rounded-lg text-center tabular-nums"
+                      className={`h-7 rounded-md ${r.peak === p ? "ring-1 ring-starlight/70" : ""}`}
                       style={{
-                        background: n
-                          ? PHASE_COLOR[p]
-                          : "rgb(244 246 255 / 0.04)",
-                        opacity: n ? 0.25 + 0.75 * (n / max) : 1,
-                        color: n ? "#070b24" : "transparent",
+                        background: r.counts[p] ? PHASE_COLOR[p] : "rgb(244 246 255 / 0.05)",
+                        opacity: r.counts[p] ? 0.18 + 0.82 * k : 1,
                       }}
-                      aria-label={`${s.label}, ${PHASE_LABEL[p]} : ${n} jour${n > 1 ? "s" : ""}`}
-                    >
-                      {n || "·"}
-                    </td>
+                    />
                   );
                 })}
-              </tr>
-            );
-          })}
-        </tbody>
-      </table>
+              </span>
+            </li>
+          );
+        })}
+      </ul>
+      {rows.length > 6 && (
+        <button type="button" className="mt-3 text-sm text-glow underline-offset-4 hover:underline" onClick={() => setAll((v) => !v)}>
+          {all ? "Voir moins" : `Voir les ${rows.length - 6} autres`}
+        </button>
+      )}
     </section>
   );
 }
 
-function Stat({ label, value }: { label: string; value: string }) {
+function Stat({ label, value, sub, small }: { label: string; value: string; sub?: string; small?: boolean }) {
   return (
-    <div className="rounded-2xl border border-glow/15 bg-starlight/[0.03] px-2 py-3">
+    <div className="flex flex-col justify-center rounded-2xl border border-glow/15 bg-starlight/[0.03] px-2 py-3">
       <dt className="text-xs text-mist">{label}</dt>
-      <dd className="font-display mt-0.5 text-2xl tabular-nums lining-nums">
+      <dd className={`font-display mt-0.5 tabular-nums lining-nums ${small ? "text-xl leading-tight" : "text-2xl"}`}>
         {value}
       </dd>
+      {sub && <dd className="text-[0.7rem] text-mist/80">{sub}</dd>}
     </div>
   );
 }

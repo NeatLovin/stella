@@ -72,4 +72,17 @@ describe('symptomsByPhase', () => {
     expect(rows).toHaveLength(1)
     expect(rows[0]).toMatchObject({ id: 'crampes', total: 3, counts: { menstruelle: 2, luteale: 1 } })
   })
+  it('tient compte de la durée des phases pour dire où un ressenti revient surtout', () => {
+    const periods = [p('2026-09-01', '2026-09-03'), p('2026-09-29', '2026-10-01'), p('2026-10-27', '2026-10-29')]
+    // « bien » noté à chaque jour noté : partout pareil, pas de phase dominante
+    // « crampes » seulement pendant les règles
+    const days = ['2026-09-01', '2026-09-02', '2026-09-08', '2026-09-20', '2026-09-24', '2026-09-29', '2026-09-30', '2026-10-06', '2026-10-21']
+    const entries = days.map((d) => e(d, ['bien', ...(['2026-09-01', '2026-09-02', '2026-09-29', '2026-09-30'].includes(d) ? ['crampes'] : [])]))
+    const rows = symptomsByPhase(entries, periods, '2026-11-10')
+    const bien = rows.find((r) => r.id === 'bien')!
+    const crampes = rows.find((r) => r.id === 'crampes')!
+    expect(bien.peak).toBeNull()
+    expect(crampes.peak).toBe('menstruelle')
+    expect(crampes.rates.menstruelle).toBe(1)
+  })
 })

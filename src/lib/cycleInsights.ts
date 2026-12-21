@@ -152,6 +152,10 @@ export interface PhaseRow {
   /** Nombre de jours notés dans chaque phase */
   counts: Record<PhaseKey, number>;
   total: number;
+  /** Part des jours notés de chaque phase où ce ressenti apparaît (les phases n'ont pas la même durée) */
+  rates: Record<PhaseKey, number>;
+  /** La phase où il revient nettement plus souvent qu'ailleurs, s'il y en a une */
+  peak: PhaseKey | null;
 }
 
 /**
@@ -189,10 +193,12 @@ export function symptomsByPhase(
   };
 
   const rows = new Map<string, PhaseRow>();
+  const logged: Record<PhaseKey, number> = { menstruelle: 0, folliculaire: 0, ovulation: 0, luteale: 0 };
   for (const e of entries) {
     if (e.day > today) continue;
     const phase = phaseOf(e.day);
     if (!phase) continue;
+    if (e.items.some((id) => SYMPTOMS[id] && !SYMPTOMS[id].factor)) logged[phase]++;
     for (const id of e.items) {
       const s = SYMPTOMS[id];
       if (!s || s.factor) continue;
@@ -200,11 +206,22 @@ export function symptomsByPhase(
         id,
         counts: { menstruelle: 0, folliculaire: 0, ovulation: 0, luteale: 0 },
         total: 0,
+        rates: { menstruelle: 0, folliculaire: 0, ovulation: 0, luteale: 0 },
+        peak: null,
       };
       row.counts[phase]++;
       row.total++;
       rows.set(id, row);
     }
+  }
+  const phases: PhaseKey[] = ["menstruelle", "folliculaire", "ovulation", "luteale"];
+  for (const r of rows.values()) {
+    for (const ph of phases) r.rates[ph] = logged[ph] ? r.counts[ph] / logged[ph] : 0;
+    const best = phases.reduce((a, b) => (r.rates[b] > r.rates[a] ? b : a));
+    const others = phases.filter((ph) => ph !== best && logged[ph] > 0);
+    const avgOthers = others.length ? others.reduce((s, ph) => s + r.rates[ph], 0) / others.length : 0;
+    // « Surtout » seulement si c'est net : au moins 2 jours et 1,5 fois plus fréquent que la moyenne des autres phases
+    r.peak = r.counts[best] >= 2 && logged[best] >= 3 && r.rates[best] >= Math.max(0.15, avgOthers * 1.5) ? best : null;
   }
   return [...rows.values()]
     .filter((r) => r.total >= 2)
