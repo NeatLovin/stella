@@ -463,15 +463,17 @@ const FRAMES = [
   'right-[19%] top-[30%] h-[20%] w-[9.5%]',
 ]
 
-/** Quatre de nos photos au hasard (mur de photos et souvenirs), peintes comme des Monet. Ordinateur seulement. */
+/** Quatre photos au hasard du mur de la page « Nous », peintes comme des Monet. Ordinateur seulement. */
 function WallPaintings() {
   const [srcs, setSrcs] = useState<string[] | null>(null)
   useEffect(() => {
     if (!window.matchMedia('(min-width: 768px)').matches) return
     let cancelled = false
-    Promise.all([api.getPhotos().catch(() => []), api.getTimeline().catch(() => [])])
-      .then(async ([photos, events]) => {
-        const paths = [...new Set([...photos.map((p) => p.image_path), ...events.map((e) => e.image_path).filter((p): p is string => !!p)])]
+    // uniquement les photos du mur de la page d'accueil « Nous »
+    api
+      .getPhotos()
+      .then(async (photos) => {
+        const paths = [...new Set(photos.map((p) => p.image_path))]
         for (let i = paths.length - 1; i > 0; i--) {
           const j = Math.floor(Math.random() * (i + 1))
           ;[paths[i], paths[j]] = [paths[j], paths[i]]
