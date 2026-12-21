@@ -9,7 +9,15 @@ import { ShaderPass } from 'three/examples/jsm/postprocessing/ShaderPass.js'
 import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js'
 import { createBrushAtlas, type BrushId } from './brushes'
 
-export type GivernyHandle = { stop: () => void; setAuto: (on: boolean) => void }
+export type GivernyHandle = {
+  stop: () => void
+  setAuto: (on: boolean) => void
+  /** 1 : avancer, -1 : reculer, 0 : s'arrêter (dans le sens où l'on regarde) */
+  setMove: (dir: -1 | 0 | 1) => void
+}
+
+/** Ordinateur ou grand écran : plus de touches, plus fines, rendu plus net */
+export const isLargeScreen = () => Math.min(window.innerWidth, window.innerHeight) >= 700
 
 // ---------- Touches de pinceau (instances) ----------
 
@@ -24,12 +32,15 @@ class Strokes {
   uv: number[] = []
   extra: number[] = [] // mode, balancement, graine
   private atlas: Record<BrushId, [number, number, number, number]>
-  constructor(atlas: Record<BrushId, [number, number, number, number]>) {
+  /** plus il y a de touches, plus elles sont fines */
+  private fine: number
+  constructor(atlas: Record<BrushId, [number, number, number, number]>, density: number) {
     this.atlas = atlas
+    this.fine = Math.pow(density, -0.3)
   }
   add(p: THREE.Vector3, w: number, h: number, angle: number, col: THREE.Color, brush: BrushId, mode = MODE_BILLBOARD, sway = 0) {
     this.pos.push(p.x, p.y, p.z)
-    this.size.push(w, h)
+    this.size.push(w * this.fine, h * this.fine)
     this.rot.push(angle)
     this.color.push(col.r, col.g, col.b)
     this.uv.push(...this.atlas[brush])
@@ -260,7 +271,8 @@ const POND = { x: 0, z: -11, rx: 9, rz: 4.2 }
 const inPond = (x: number, z: number, margin = 0) =>
   ((x - POND.x) / (POND.rx + margin)) ** 2 + ((z - POND.z) / (POND.rz + margin)) ** 2 < 1
 
-function buildGarden(S: Strokes) {
+function buildGarden(S: Strokes, density: number) {
+  const N = (n: number) => Math.round(n * density)
   let seed = 1840
   const r = () => {
     seed = (seed * 16807) % 2147483647
@@ -270,7 +282,7 @@ function buildGarden(S: Strokes) {
   const v = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z)
 
   // Nymphéas sur l'eau : feuilles rondes (touches vertes à plat) et fleurs roses et blanches
-  for (let k = 0; k < 70; k++) {
+  for (let k = 0; k < N(70); k++) {
     const a = r() * Math.PI * 2
     const d = Math.sqrt(r()) * 0.85
     const cx = POND.x + Math.cos(a) * POND.rx * d
@@ -289,7 +301,7 @@ function buildGarden(S: Strokes) {
   }
 
   // Reflets clairs à la surface (touches horizontales posées sur l'eau)
-  for (let k = 0; k < 1800; k++) {
+  for (let k = 0; k < N(1800); k++) {
     const a = r() * Math.PI * 2
     const d = Math.sqrt(r())
     S.add(
@@ -304,7 +316,7 @@ function buildGarden(S: Strokes) {
   }
 
   // Berges : herbes hautes et iris le long du bassin
-  for (let k = 0; k < 1400; k++) {
+  for (let k = 0; k < N(1400); k++) {
     const a = r() * Math.PI * 2
     const m = 1 + 0.05 + r() * 0.12
     const x = POND.x + Math.cos(a) * POND.rx * m
@@ -320,7 +332,7 @@ function buildGarden(S: Strokes) {
   const z1 = POND.z - POND.rz - 0.6
   const deckY = (z: number) => 0.35 + 1.25 * Math.sin(((z - z0) / (z1 - z0)) * Math.PI)
   const green = ['#3f8a5a', '#2f7a52', '#57a06c', '#2a6a4c']
-  for (let k = 0; k < 900; k++) {
+  for (let k = 0; k < N(900); k++) {
     const t = r()
     const z = z0 + (z1 - z0) * t
     const side = r() < 0.5 ? -1 : 1
@@ -340,7 +352,7 @@ function buildGarden(S: Strokes) {
     }
   }
   // arceau de la glycine
-  for (let k = 0; k < 900; k++) {
+  for (let k = 0; k < N(900); k++) {
     const t = r()
     const z = z0 + (z1 - z0) * t
     const fl = r() < 0.45
@@ -364,7 +376,7 @@ function buildGarden(S: Strokes) {
   ]
   for (const w of willows) {
     for (let k = 0; k < 120; k++) S.add(v(w.x + (r() - 0.5) * 0.35, (k / 120) * w.h * 0.75, w.z + (r() - 0.5) * 0.35), 0.16, 0.3, (r() - 0.5) * 0.3, col(['#3b2f2a', '#54443a', '#2a2a30'][k % 3]), 'stroke')
-    for (let s = 0; s < 160; s++) {
+    for (let s = 0; s < N(160); s++) {
       const a = r() * Math.PI * 2
       const rad = 0.6 + r() * 2.6
       const top = w.h * (0.75 + r() * 0.3)
@@ -390,7 +402,7 @@ function buildGarden(S: Strokes) {
   }
 
   // L'allée de gravier : touches crème au soleil, lilas et bleues dans l'ombre (comme chez Monet)
-  for (let k = 0; k < 4500; k++) {
+  for (let k = 0; k < N(4500); k++) {
     const z = -4 + r() * 20
     const pathX = Math.sin(z * 0.18) * 1.2
     const off = (r() - 0.5) * 1.8
@@ -399,7 +411,7 @@ function buildGarden(S: Strokes) {
     S.add(v(pathX + off, 0.02 + r() * 0.01, z), 0.18 + r() * 0.12, 0.07, (r() - 0.5) * 0.5, col(pal[Math.floor(r() * pal.length)]), 'stroke', MODE_FLAT)
   }
   // Capucines qui débordent sur l'allée (la Grande Allée de Giverny)
-  for (let k = 0; k < 2600; k++) {
+  for (let k = 0; k < N(2600); k++) {
     const z = -4 + r() * 20
     const side = r() < 0.5 ? -1 : 1
     const pathX = Math.sin(z * 0.18) * 1.2
@@ -420,7 +432,7 @@ function buildGarden(S: Strokes) {
   for (let i = 0; i < 6; i++) {
     const z = -2 + i * 3.2
     const pathX = Math.sin(z * 0.18) * 1.2
-    for (let k = 0; k < 420; k++) {
+    for (let k = 0; k < N(420); k++) {
       const t = r() * Math.PI
       const x = pathX + Math.cos(t) * 1.25 + (r() - 0.5) * 0.25
       const y = Math.sin(t) * 2.6 + (r() - 0.5) * 0.25
@@ -439,7 +451,7 @@ function buildGarden(S: Strokes) {
   }
 
   // Allée et massifs fleuris de chaque côté
-  for (let k = 0; k < 16000; k++) {
+  for (let k = 0; k < N(16000); k++) {
     const z = -4 + r() * 20
     const side = r() < 0.5 ? -1 : 1
     const pathX = Math.sin(z * 0.18) * 1.2
@@ -452,21 +464,22 @@ function buildGarden(S: Strokes) {
   }
 
   // Arbres et haies du fond qui referment le jardin
-  for (let k = 0; k < 20000; k++) {
+  for (let k = 0; k < N(20000); k++) {
     const a = r() * Math.PI * 2
     const rad = 19 + r() * 9
+    // ovale allongé : les haies referment le jardin aussi derrière le point de départ, à bonne distance
     const x = Math.cos(a) * rad
-    const z = -6 + Math.sin(a) * rad
+    const z = -3 + Math.sin(a) * rad * 1.32
     const y = r() * (4 + 3 * Math.abs(Math.sin(a * 3)))
     S.add(v(x, y, z), 0.5, 0.4, r() * 6, col(['#355f3a', '#4e7a44', '#6b8f56', '#2c4a46', '#7a9a6a', '#4a5f8a', '#8aa86a', '#5d6f3a'][Math.floor(r() * 8)]), 'dab', MODE_BILLBOARD, 0.02)
   }
 
   // Herbe : tout le sol est couvert de petites touches vertes, jaunes et bleutées
-  for (let k = 0; k < 16000; k++) {
+  for (let k = 0; k < N(16000); k++) {
     const a = r() * Math.PI * 2
     const rad = Math.sqrt(r()) * 20
     const x = Math.cos(a) * rad
-    const z = -4 + Math.sin(a) * rad
+    const z = -3 + Math.sin(a) * rad * 1.25
     if (inPond(x, z, 0.25)) continue
     const pathX = Math.sin(z * 0.18) * 1.2
     if (z > -4.5 && z < 16 && Math.abs(x - pathX) < 0.85) continue
@@ -488,13 +501,14 @@ function buildGarden(S: Strokes) {
     const a = r() * Math.PI * 2
     const far = b < 14
     const bx = far ? POND.x + Math.cos(a) * (POND.rx + 2 + r() * 3) : (r() - 0.5) * 26
-    const bz = far ? POND.z + Math.sin(a) * (POND.rz + 2 + r() * 3) : -2 + r() * 14
+    const bz = far ? POND.z + Math.sin(a) * (POND.rz + 2 + r() * 3) : -2 + r() * 11
     const pathX = Math.sin(bz * 0.18) * 1.2
-    if (Math.abs(bx - pathX) < 2.2 && bz > -5) continue
+    // jamais collés à l'allée ni au point de départ : sinon des touches énormes flottent devant les yeux
+    if (Math.abs(bx - pathX) < (far ? 2.2 : 3.6) && bz > -5) continue
     if (inPond(bx, bz, 0.8)) continue
     const rad = 0.6 + r() * 0.9
     const bloom = r() < 0.5 ? ['#e86a9a', '#f3a6c6', '#c94a7a'] : ['#f0d070', '#f6e6a0', '#e9a04a']
-    for (let k = 0; k < 260; k++) {
+    for (let k = 0; k < N(260); k++) {
       const u = r() * Math.PI * 2
       const w = Math.acos(2 * r() - 1)
       const rr = rad * Math.cbrt(r())
@@ -506,7 +520,7 @@ function buildGarden(S: Strokes) {
   }
 
   // Ciel peint : grandes touches crème, bleues, roses et lilas sur la voûte
-  for (let k = 0; k < 4200; k++) {
+  for (let k = 0; k < N(4200); k++) {
     const a = r() * Math.PI * 2
     const el = Math.asin(0.05 + r() * 0.85)
     const R = 62
@@ -528,7 +542,7 @@ const WALK = new THREE.CatmullRomCurve3([
   new THREE.Vector3(1.5, 3.2, -11),
   new THREE.Vector3(1.5, 1.75, -16.4),
   new THREE.Vector3(-1.5, 1.6, -17.4),
-  new THREE.Vector3(-5, 1.6, -16.6),
+  new THREE.Vector3(-5, 1.6, -17.6),
 ])
 
 function hasWebGL() {
@@ -547,16 +561,18 @@ export function startGiverny(canvas: HTMLCanvasElement, opts: { onProgress?: (s:
   const cleanups: (() => void)[] = []
 
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' })
-  const small = Math.min(window.innerWidth, window.innerHeight) < 700
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, small ? 1.5 : 1.75))
+  const large = isLargeScreen()
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2))
+  // nombre de touches de pinceau : ×1.4 sur téléphone, ×2.3 sur ordinateur (plus fines à mesure qu'elles sont nombreuses)
+  const density = large ? 2.3 : 1.4
   const scene = new THREE.Scene()
   const fog = new THREE.Color('#c9cbe0')
   const camera = new THREE.PerspectiveCamera(60, 1, 0.05, 200)
 
   const atlas = createBrushAtlas()
   const mat = strokeMaterial(atlas.texture, fog)
-  const S = new Strokes(atlas.uv)
-  buildGarden(S)
+  const S = new Strokes(atlas.uv, density)
+  buildGarden(S, density)
   const strokes = S.mesh(mat)
   scene.add(strokes.mesh)
   // Reflet du jardin dans le bassin (même touches, retournées sous l'eau)
@@ -586,8 +602,8 @@ export function startGiverny(canvas: HTMLCanvasElement, opts: { onProgress?: (s:
   scene.add(water)
 
   const composer = new EffectComposer(renderer)
-  // Rendu en résolution réduite, puis filtre « huile » : plus doux, plus peint, et plus léger pour le téléphone
-  const paintRatio = () => Math.max(1, renderer.getPixelRatio() * 0.75)
+  // Rendu en pleine résolution, puis filtre « huile »
+  const paintRatio = () => renderer.getPixelRatio()
   composer.setPixelRatio(paintRatio())
   composer.addPass(new RenderPass(scene, camera))
   const kuwahara = new ShaderPass(KuwaharaShader)
@@ -611,11 +627,16 @@ export function startGiverny(canvas: HTMLCanvasElement, opts: { onProgress?: (s:
     waterMat.dispose()
   })
 
+  let baseFov = 60
+  let zoom = 1
   const fit = () => {
     const w = canvas.clientWidth || 1
     const h = canvas.clientHeight || 1
     camera.aspect = w / h
-    camera.fov = camera.aspect < 0.75 ? 68 : 58
+    // champ de vision : ~95° en largeur sur ordinateur (paysage), plus ouvert en hauteur sur téléphone
+    const hfov = (camera.aspect >= 1 ? 95 : 82) * (Math.PI / 180)
+    baseFov = THREE.MathUtils.clamp((2 * Math.atan(Math.tan(hfov / 2) / camera.aspect) * 180) / Math.PI, 52, 80)
+    camera.fov = baseFov * zoom
     camera.updateProjectionMatrix()
     renderer.setSize(w, h, false)
     composer.setSize(w, h)
@@ -628,64 +649,120 @@ export function startGiverny(canvas: HTMLCanvasElement, opts: { onProgress?: (s:
   ro.observe(canvas)
   cleanups.push(() => ro.disconnect())
 
-  // Glisser vers le haut / le bas : avancer / reculer ; sur les côtés : regarder autour de soi
+  // Regard libre à 360° (un doigt ou la souris), zoom en pinçant (ou à la molette),
+  // flèches à l'écran ou clavier pour avancer et reculer, comme dans un jeu à la première personne.
+  const L = WALK.getLength()
   let s = 0
-  let sTarget = 0
-  let yaw = 0
-  let pitch = -0.05
+  let yaw = 0 // regard, relatif au sens de l'allée
+  let pitch = -0.06
   let auto = true
-  let drag: { x: number; y: number } | null = null
+  let moveBtn: -1 | 0 | 1 = 0
+  const keys = new Set<string>()
+  let speed = 0
+  const pointers = new Map<number, { x: number; y: number }>()
+  let pinch = 0
+  const LOOK = large ? 0.0042 : 0.0058
+  const dist = () => {
+    const [a, b] = [...pointers.values()]
+    return Math.hypot(a.x - b.x, a.y - b.y)
+  }
+  const setZoom = (z: number) => {
+    zoom = THREE.MathUtils.clamp(z, 0.45, 1.25)
+    camera.fov = baseFov * zoom
+    camera.updateProjectionMatrix()
+  }
   const down = (e: PointerEvent) => {
-    drag = { x: e.clientX, y: e.clientY }
-    auto = false
+    pointers.set(e.pointerId, { x: e.clientX, y: e.clientY })
     canvas.setPointerCapture(e.pointerId)
+    if (pointers.size === 2) pinch = dist()
   }
   const move = (e: PointerEvent) => {
-    if (!drag) return
-    const dx = e.clientX - drag.x
-    const dy = e.clientY - drag.y
-    drag = { x: e.clientX, y: e.clientY }
-    yaw += dx * 0.005
-    pitch = Math.max(-0.5, Math.min(0.35, pitch - dy * 0.0015))
-    sTarget = Math.max(0, Math.min(1, sTarget - dy * 0.0009))
+    const p = pointers.get(e.pointerId)
+    if (!p) return
+    const dx = e.clientX - p.x
+    const dy = e.clientY - p.y
+    p.x = e.clientX
+    p.y = e.clientY
+    if (pointers.size >= 2) {
+      const d = dist()
+      if (pinch > 0 && d > 0) setZoom(zoom * (pinch / d))
+      pinch = d
+      return
+    }
+    // le doigt fait tourner la tête : vers la droite on regarde à droite, vers le haut on lève les yeux
+    const k = LOOK * zoom
+    yaw -= dx * k
+    pitch = THREE.MathUtils.clamp(pitch - dy * k, -1.1, 1.1)
   }
-  const up = () => (drag = null)
+  const up = (e: PointerEvent) => {
+    pointers.delete(e.pointerId)
+    if (pointers.size < 2) pinch = 0
+  }
+  const wheel = (e: WheelEvent) => {
+    e.preventDefault()
+    setZoom(zoom * Math.exp(e.deltaY * 0.0012))
+  }
+  const MOVE_KEYS = ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'KeyW', 'KeyS', 'KeyA', 'KeyD', 'KeyZ', 'KeyQ']
+  const keydown = (e: KeyboardEvent) => {
+    if (!MOVE_KEYS.includes(e.code)) return
+    e.preventDefault()
+    keys.add(e.code)
+    if (['ArrowUp', 'ArrowDown', 'KeyW', 'KeyS', 'KeyZ'].includes(e.code)) auto = false
+  }
+  const keyup = (e: KeyboardEvent) => keys.delete(e.code)
   canvas.addEventListener('pointerdown', down)
   canvas.addEventListener('pointermove', move)
-  window.addEventListener('pointerup', up)
+  canvas.addEventListener('pointerup', up)
+  canvas.addEventListener('pointercancel', up)
+  canvas.addEventListener('wheel', wheel, { passive: false })
+  window.addEventListener('keydown', keydown)
+  window.addEventListener('keyup', keyup)
   cleanups.push(() => {
     canvas.removeEventListener('pointerdown', down)
     canvas.removeEventListener('pointermove', move)
-    window.removeEventListener('pointerup', up)
+    canvas.removeEventListener('pointerup', up)
+    canvas.removeEventListener('pointercancel', up)
+    canvas.removeEventListener('wheel', wheel)
+    window.removeEventListener('keydown', keydown)
+    window.removeEventListener('keyup', keyup)
   })
 
   const pos = new THREE.Vector3()
-  const ahead = new THREE.Vector3()
+  const tan = new THREE.Vector3()
   const look = new THREE.Vector3()
   let prev = performance.now()
   const t0 = prev
+  const WALK_SPEED = 1.5 // mètres par seconde
   const loop = (now: number) => {
     if (disposed) return
     const dt = Math.min(0.05, (now - prev) / 1000)
     prev = now
     const t = (now - t0) / 1000
-    if (auto) sTarget = Math.min(1, sTarget + dt * 0.012)
-    s += (sTarget - s) * (1 - Math.exp(-dt * 3))
-    // retour doux du regard vers l'allée quand on ne touche plus l'écran
-    if (!drag) yaw *= 1 - Math.min(1, dt * 0.25)
+
     WALK.getPointAt(s, pos)
-    WALK.getPointAt(Math.min(1, s + 0.02), ahead)
-    const dir = ahead.sub(pos).setY(0).normalize()
-    // en fin de balade, le regard se tourne vers le bassin et le pont (la vue des tableaux)
+    WALK.getTangentAt(s, tan)
+    const walkYaw = Math.atan2(tan.x, tan.z)
+    // en fin de balade, l'allée se tourne vers le bassin et le pont (la vue des tableaux)
     const endBlend = THREE.MathUtils.smoothstep(s, 0.86, 1)
-    const toPond = Math.atan2(POND.x + 1.5 - pos.x, POND.z - pos.z)
-    const walkYaw = Math.atan2(dir.x, dir.z)
-    let d = toPond - walkYaw
+    let d = Math.atan2(POND.x + 1.5 - pos.x, POND.z - pos.z) - walkYaw
     d = Math.atan2(Math.sin(d), Math.cos(d))
     const base = walkYaw + d * endBlend
-    const bob = Math.sin(t * 3.2) * 0.015 * (Math.abs(sTarget - s) > 0.001 || auto ? 1 : 0)
+
+    // avancer = dans le sens où l'on regarde (si on regarde en arrière, on revient sur ses pas)
+    const facing = Math.cos(base + yaw - walkYaw) >= 0 ? 1 : -1
+    const kb = (keys.has('ArrowUp') || keys.has('KeyW') || keys.has('KeyZ') ? 1 : 0) - (keys.has('ArrowDown') || keys.has('KeyS') ? 1 : 0)
+    const input = moveBtn || kb
+    const turn = (keys.has('ArrowLeft') || keys.has('KeyA') || keys.has('KeyQ') ? 1 : 0) - (keys.has('ArrowRight') || keys.has('KeyD') ? 1 : 0)
+    yaw += turn * dt * 1.6
+    const want = input ? input * facing * WALK_SPEED : auto ? WALK_SPEED * 0.45 : 0
+    speed += (want - speed) * (1 - Math.exp(-dt * 5))
+    s = THREE.MathUtils.clamp(s + (speed * dt) / L, 0, 1)
+    if (s >= 1 && auto) auto = false
+
+    const walking = Math.abs(speed) > 0.05 && s > 0 && s < 1
+    const bob = walking ? Math.sin(t * 7) * 0.02 * Math.min(1, Math.abs(speed)) : 0
     camera.position.set(pos.x, pos.y + bob, pos.z)
-    look.set(pos.x + Math.sin(base + yaw) * Math.cos(pitch), pos.y + Math.sin(pitch), pos.z + Math.cos(base + yaw) * Math.cos(pitch))
+    look.set(pos.x + Math.sin(base + yaw) * Math.cos(pitch), pos.y + bob + Math.sin(pitch), pos.z + Math.cos(base + yaw) * Math.cos(pitch))
     camera.lookAt(look)
     mat.uniforms.uTime.value = t
     mirrorMat.uniforms.uTime.value = t
@@ -702,12 +779,20 @@ export function startGiverny(canvas: HTMLCanvasElement, opts: { onProgress?: (s:
   if (import.meta.env.VITE_DEMO) {
     ;(window as unknown as { __gv?: (p: number) => void }).__gv = (p: number) => {
       auto = false
-      s = sTarget = p
+      speed = 0
+      s = p
     }
   }
 
   return {
-    setAuto: (on) => (auto = on),
+    setAuto: (on) => {
+      auto = on
+      if (on && s >= 1) s = 0
+    },
+    setMove: (dir) => {
+      moveBtn = dir
+      if (dir) auto = false
+    },
     stop: () => {
       disposed = true
       cancelAnimationFrame(raf)
