@@ -333,7 +333,12 @@ for (const x of [-14, -11, -8, -5, -2.4, 2.4, 5, 8, 11, 14]) {
   HOUSE_WINDOWS.push([x, 4.25, 1.05, 1.65])
 }
 HOUSE_WINDOWS.push([0, 4.25, 1.05, 1.65]) // fenêtre au-dessus de la porte
-const DORMERS = [-12.5, -6.5, 0, 6.5, 12.5]
+const SKYLIGHTS = [-13.5, -10, -6.5, -3.2, 3.2, 6.5, 10, 13.5] // petites fenêtres de toit
+const CHIMNEYS = [-6, 5, 13.5] // les trois cheminées de brique
+const SIDE_STAIRS = [-11, 11] // petits escaliers verts devant les portes-fenêtres
+const POTS: [number, number][] = [[-2.05, 24.75], [2.05, 24.75], [-5.6, 25.75], [5.6, 25.75], [-13.4, 25.75], [13.4, 25.75]] // vases bleu et blanc
+const BENCHES: [number, number, number][] = [[-7.6, 25.55, 0], [7.6, 25.55, 0], [-6.4, 24.15, Math.PI], [6.4, 24.15, Math.PI]] // x, z, rotation
+const PERGOLA_Z = HOUSE.z - 1.6
 const ALLEE_LEN = 29 // de z = -4 jusqu'au perron
 /** Bord du jardin : un « super-ovale » (rectangle aux coins arrondis). k = 1 sur le bord. */
 const EDGE = { rx: 21, rz: 27, cz: 1 }
@@ -848,6 +853,47 @@ function buildGarden(S: Strokes, density: number, stations: StationState[]) {
     const flower = r() < 0.5
     S.add(v(x, r() * 0.45 + 0.05, HOUSE.z - 0.45 - r() * 0.5), flower ? 0.11 : 0.15, flower ? 0.1 : 0.13, r() * 6, col(flower ? ['#e8323a', '#f05a6a', '#ff8aa0', '#d01a3a'][Math.floor(r() * 4)] : ['#3f7a3a', '#5a8a44'][k % 2]), flower ? 'dab' : 'comma', MODE_BILLBOARD, 0.01)
   }
+  // crépi rose du fronton
+  for (let k = 0; k < N(700); k++) {
+    const u = r()
+    const w = r()
+    if (u + w > 1) continue
+    const x = (u - w) * 3.1
+    const y = HOUSE.h + (1 - u - w) * 2.3
+    if (Math.hypot(x, y - HOUSE.h - 0.85) < 0.5) continue
+    S.add(v(x, y, HOUSE.z - 0.24), 0.3, 0.12, (r() - 0.5) * 0.5, col(['#e7a19b', '#f0b3aa', '#d98d88', '#e9aca0', '#f3c4b8'][Math.floor(r() * 5)]), 'stroke')
+  }
+  // briques des cheminées
+  for (const cx of CHIMNEYS)
+    for (let k = 0; k < N(160); k++)
+      S.add(v(cx + (r() - 0.5) * 1.2, HOUSE.ridge - 0.5 + r() * 2.3, HOUSE.z + HOUSE.d / 2 - 0.47), 0.16, 0.07, 0, col(['#b8664a', '#a2583f', '#c27a5a', '#8a4632'][Math.floor(r() * 4)]), 'stroke')
+  // vigne vierge et roses sur la pergola, qui retombent le long des poteaux
+  for (let k = 0; k < N(4200); k++) {
+    const x = (r() - 0.5) * 31
+    if (Math.abs(x) < 2) continue
+    const onTop = r() < 0.65
+    const z = onTop ? PERGOLA_Z + r() * 1.7 : PERGOLA_Z + (r() - 0.5) * 0.4
+    const y = onTop ? 3.1 + (r() - 0.3) * 0.5 : 0.4 + r() * 2.8
+    if (!onTop && Math.abs(((x + 15) % 2.5) - 0) > 0.6 && Math.abs(((x + 15) % 2.5) - 2.5) > 0.6) continue // le long des poteaux
+    const rose = r() < 0.2
+    S.add(v(x, y, z), rose ? 0.12 : 0.17, rose ? 0.11 : 0.13, r() * 6, col(rose ? ['#f6b6c8', '#e8789a', '#fbe0e8', '#ffffff'][Math.floor(r() * 4)] : ['#3f7a3a', '#5a8a44', '#2f6040', '#6a9a4a', '#4a7a3a'][Math.floor(r() * 5)]), rose ? 'dab' : 'comma', MODE_BILLBOARD, 0.01)
+  }
+  // motifs bleus des vases de porcelaine, et leurs plantes fleuries
+  for (const [px, pz] of POTS) {
+    for (let k = 0; k < 70; k++) {
+      const a = r() * Math.PI * 2
+      const y = 0.08 + r() * 0.42
+      const rad = 0.22 + (y / 0.55) * 0.09 + 0.01
+      S.add(v(px + Math.cos(a) * rad, y, pz + Math.sin(a) * rad), 0.06, 0.05, r() * 6, col(['#2f4fa0', '#4a6ac8', '#1f3a80'][k % 3]), 'dab')
+    }
+    for (let k = 0; k < N(160); k++) {
+      const a = r() * Math.PI * 2
+      const d = Math.sqrt(r()) * 0.42
+      const flower = r() < 0.35
+      S.add(v(px + Math.cos(a) * d, 0.6 + r() * 0.45, pz + Math.sin(a) * d), flower ? 0.09 : 0.13, flower ? 0.08 : 0.11, r() * 6, col(flower ? ['#f28aa8', '#ffffff', '#e8456a'][Math.floor(r() * 3)] : ['#3f7a3a', '#5a8a44', '#2f6040'][Math.floor(r() * 3)]), flower ? 'dab' : 'comma', MODE_BILLBOARD, 0.01)
+    }
+  }
+
   // terrasse de gravier
   for (let k = 0; k < N(2600); k++) {
     const x = (r() - 0.5) * (HOUSE.w + 1)
@@ -985,8 +1031,10 @@ export function startGiverny(
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' })
   const large = isLargeScreen()
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2))
-  // nombre de touches de pinceau : ×1.4 sur téléphone, ×2.3 sur ordinateur (plus fines à mesure qu'elles sont nombreuses)
-  const density = large ? 2.3 : 1.4
+  // nombre de touches de pinceau : ×1.6 sur téléphone, ×2.8 sur ordinateur (plus fines à mesure qu'elles sont nombreuses)
+  let density = large ? 2.8 : 1.6
+  // build démo : densité réglable pour les tests (navigateurs de test sans carte graphique)
+  if (import.meta.env.VITE_DEMO) density = Number(localStorage.getItem('stella.gvDensity')) || density
   const scene = new THREE.Scene()
   const fog = new THREE.Color('#c9cbe0')
   const camera = new THREE.PerspectiveCamera(60, 1, 0.05, 200)
@@ -1036,7 +1084,11 @@ export function startGiverny(
     frame: new THREE.MeshBasicMaterial({ color: '#efe8de' }),
     glass: new THREE.MeshBasicMaterial({ color: '#33405c' }),
     shutter: new THREE.MeshBasicMaterial({ color: '#2f9a5a' }),
-    stone: new THREE.MeshBasicMaterial({ color: '#d4cbbd' }),
+    stone: new THREE.MeshBasicMaterial({ color: '#3f9a6c' }), // les marches du perron sont peintes en vert
+    green: new THREE.MeshBasicMaterial({ color: '#2f8a5a' }),
+    brick: new THREE.MeshBasicMaterial({ color: '#a2583f' }),
+    brickDark: new THREE.MeshBasicMaterial({ color: '#6e3a2c' }),
+    porcelain: new THREE.MeshBasicMaterial({ color: '#eef2f8' }),
     dormer: new THREE.MeshBasicMaterial({ color: '#e0a29c' }),
   }
   const plane = (w: number, h: number, x: number, y: number, z: number, m: THREE.Material) => {
@@ -1063,11 +1115,127 @@ export function startGiverny(
   plane(1.5, 2.5, 0, 0.9 + 1.25, HOUSE.z - 0.03, houseMats.frame)
   plane(1.3, 2.35, 0, 0.9 + 1.2, HOUSE.z - 0.04, houseMats.shutter) // porte verte
   for (let st = 0; st < 5; st++) box(3.1 - st * 0.08, 0.18 * (st + 1), 0.32, 0, 0.09 * (st + 1), HOUSE.z - 1.45 + st * 0.3, houseMats.stone)
-  for (const lx of DORMERS) {
-    box(1.5, 1.7, 1.6, lx, HOUSE.h + 0.75, HOUSE.z + 1.1, houseMats.dormer)
-    box(1.75, 0.18, 1.8, lx, HOUSE.h + 1.65, HOUSE.z + 1.05, roofMat)
-    plane(0.75, 1.05, lx, HOUSE.h + 0.65, HOUSE.z + 0.28, houseMats.glass)
-    for (const sd of [-1, 1]) plane(0.36, 1.05, lx + sd * 0.56, HOUSE.h + 0.65, HOUSE.z + 0.27, houseMats.shutter)
+  const boxR = (w: number, h: number, d: number, x: number, y: number, z: number, m: THREE.Material, rx = 0, rz = 0) => {
+    const g = new THREE.BoxGeometry(w, h, d)
+    houseGeos.push(g)
+    const mesh = new THREE.Mesh(g, m)
+    mesh.position.set(x, y, z)
+    mesh.rotation.set(rx, 0, rz)
+    scene.add(mesh)
+  }
+  // fenêtres de toit (posées sur la pente)
+  const slope = Math.atan2(HOUSE.ridge - HOUSE.h, HOUSE.d / 2 + 0.5)
+  for (const lx of SKYLIGHTS) {
+    const t = 0.32
+    const z = HOUSE.z - 0.5 + t * (HOUSE.d / 2 + 0.5)
+    const y = HOUSE.h - 0.15 + t * (HOUSE.ridge - HOUSE.h + 0.15)
+    for (const [w, h, m, off] of [[0.85, 0.95, houseMats.frame, 0.03], [0.65, 0.75, houseMats.glass, 0.05]] as const) {
+      const g = new THREE.PlaneGeometry(w, h)
+      g.rotateX(-(Math.PI - (Math.PI / 2 - slope)))
+      houseGeos.push(g)
+      const mesh = new THREE.Mesh(g, m)
+      mesh.position.set(lx, y + Math.cos(slope) * off, z - Math.sin(slope) * off)
+      scene.add(mesh)
+    }
+  }
+  // fronton triangulaire au-dessus de la porte, avec son œil-de-bœuf
+  {
+    const tri = new THREE.Shape()
+    tri.moveTo(-3.3, 0)
+    tri.lineTo(3.3, 0)
+    tri.lineTo(0, 2.5)
+    tri.closePath()
+    const g = new THREE.ExtrudeGeometry(tri, { depth: 1.6, bevelEnabled: false })
+    houseGeos.push(g)
+    const mesh = new THREE.Mesh(g, wallMat)
+    mesh.position.set(0, HOUSE.h - 0.1, HOUSE.z - 0.18)
+    scene.add(mesh)
+    const ang = Math.atan2(2.5, 3.3)
+    const len = Math.hypot(3.3, 2.5) + 0.4
+    boxR(len, 0.16, 1.9, -1.65, HOUSE.h - 0.1 + 1.25 + 0.08, HOUSE.z + 0.55, roofMat, 0, ang)
+    boxR(len, 0.16, 1.9, 1.65, HOUSE.h - 0.1 + 1.25 + 0.08, HOUSE.z + 0.55, roofMat, 0, -ang)
+    boxR(len - 0.3, 0.1, 0.06, -1.65, HOUSE.h - 0.1 + 1.25, HOUSE.z - 0.22, houseMats.frame, 0, ang)
+    boxR(len - 0.3, 0.1, 0.06, 1.65, HOUSE.h - 0.1 + 1.25, HOUSE.z - 0.22, houseMats.frame, 0, -ang)
+    boxR(6.8, 0.14, 0.08, 0, HOUSE.h - 0.05, HOUSE.z - 0.22, houseMats.frame)
+    const ring = new THREE.RingGeometry(0.3, 0.44, 32)
+    ring.rotateY(Math.PI)
+    const eye = new THREE.CircleGeometry(0.3, 32)
+    eye.rotateY(Math.PI)
+    houseGeos.push(ring, eye)
+    const r1 = new THREE.Mesh(ring, houseMats.frame)
+    r1.position.set(0, HOUSE.h + 0.85, HOUSE.z - 0.2)
+    const r2 = new THREE.Mesh(eye, houseMats.glass)
+    r2.position.set(0, HOUSE.h + 0.85, HOUSE.z - 0.19)
+    scene.add(r1, r2)
+  }
+  // trois grandes cheminées de brique sur le faîte
+  for (const cx of CHIMNEYS) {
+    const big = cx !== CHIMNEYS[2]
+    box(big ? 1.3 : 0.9, 2.6, big ? 0.9 : 0.7, cx, HOUSE.ridge + 0.5, HOUSE.z + HOUSE.d / 2, houseMats.brick)
+    box(big ? 1.5 : 1.1, 0.18, big ? 1.1 : 0.9, cx, HOUSE.ridge + 1.85, HOUSE.z + HOUSE.d / 2, houseMats.brickDark)
+    for (const o of big ? [-0.3, 0.3] : [0]) box(0.22, 0.4, 0.22, cx + o, HOUSE.ridge + 2.1, HOUSE.z + HOUSE.d / 2, houseMats.brickDark)
+  }
+  // petits balcons de fer vert sous les fenêtres de l'étage
+  for (const [wx, wy, ww] of HOUSE_WINDOWS) {
+    if (wy < 3) continue
+    boxR(ww + 0.12, 0.05, 0.05, wx, wy + 0.5, HOUSE.z - 0.14, houseMats.green)
+    boxR(ww + 0.12, 0.04, 0.05, wx, wy + 0.06, HOUSE.z - 0.14, houseMats.green)
+    for (let i = 0; i <= 6; i++) boxR(0.025, 0.46, 0.025, wx - ww / 2 + (i / 6) * ww, wy + 0.28, HOUSE.z - 0.14, houseMats.green)
+  }
+  // rampes vertes du perron (barreaux, main courante inclinée)
+  const rampe = (x: number, z0: number, z1: number, h0: number, h1: number) => {
+    const len = Math.hypot(z1 - z0, h1 - h0)
+    const ang = Math.atan2(h1 - h0, z1 - z0)
+    for (const dy of [0.9, 0.45]) boxR(0.06, 0.06, len, x, (h0 + h1) / 2 + dy, (z0 + z1) / 2, houseMats.green, -ang)
+    const n = Math.round((z1 - z0) / 0.16)
+    for (let i = 0; i <= n; i++) {
+      const t = i / n
+      boxR(0.03, 0.9, 0.03, x, h0 + (h1 - h0) * t + 0.45, z0 + (z1 - z0) * t, houseMats.green)
+    }
+  }
+  rampe(-1.6, HOUSE.z - 1.6, HOUSE.z - 0.1, 0.18, 0.9)
+  rampe(1.6, HOUSE.z - 1.6, HOUSE.z - 0.1, 0.18, 0.9)
+  // petits escaliers verts devant les portes-fenêtres, avec leurs rampes
+  for (const sx of SIDE_STAIRS) {
+    for (let st = 0; st < 3; st++) box(1.7, 0.18 * (st + 1), 0.3, sx, 0.09 * (st + 1), HOUSE.z - 0.95 + st * 0.3, houseMats.stone)
+    rampe(sx - 0.9, HOUSE.z - 1.05, HOUSE.z - 0.1, 0.18, 0.54)
+    rampe(sx + 0.9, HOUSE.z - 1.05, HOUSE.z - 0.1, 0.18, 0.54)
+  }
+  // la longue pergola verte le long de la façade (couverte de vigne et de roses, voir les touches)
+  for (let x = -15; x <= 15.01; x += 2.5) {
+    if (Math.abs(x) < 2) continue
+    box(0.12, 3.15, 0.12, x, 1.575, PERGOLA_Z, houseMats.green)
+    boxR(0.08, 0.08, 1.7, x, 3.12, PERGOLA_Z + 0.8, houseMats.green)
+  }
+  for (const side of [-1, 1]) box(13.2, 0.1, 0.1, side * 8.75, 3.15, PERGOLA_Z, houseMats.green)
+  // vases de porcelaine bleu et blanc, avec leurs plantes (voir les touches)
+  for (const [px, pz] of POTS) {
+    const g = new THREE.CylinderGeometry(0.3, 0.22, 0.55, 18)
+    houseGeos.push(g)
+    const mesh = new THREE.Mesh(g, houseMats.porcelain)
+    mesh.position.set(px, 0.275, pz)
+    scene.add(mesh)
+  }
+  // bancs verts sur la terrasse de gravier
+  for (const [bx, bz, rot] of BENCHES) {
+    const grp = new THREE.Group()
+    const part = (w: number, h: number, d: number, x: number, y: number, z: number) => {
+      const g = new THREE.BoxGeometry(w, h, d)
+      houseGeos.push(g)
+      const m = new THREE.Mesh(g, houseMats.green)
+      m.position.set(x, y, z)
+      grp.add(m)
+    }
+    for (let i = 0; i < 5; i++) part(1.8, 0.035, 0.07, 0, 0.45, -0.18 + i * 0.09)
+    for (let i = 0; i < 4; i++) part(1.8, 0.07, 0.03, 0, 0.58 + i * 0.12, 0.25)
+    for (const lx of [-0.82, 0.82]) {
+      part(0.06, 0.45, 0.06, lx, 0.225, -0.18)
+      part(0.06, 0.95, 0.06, lx, 0.475, 0.25)
+      part(0.06, 0.05, 0.5, lx, 0.68, 0.02) // accoudoirs
+    }
+    grp.position.set(bx, 0, bz)
+    grp.rotation.y = rot
+    scene.add(grp)
   }
   cleanups.push(() => {
     wall.geometry.dispose()
