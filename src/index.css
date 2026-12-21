@@ -457,3 +457,24 @@ select {
     0 10px 24px rgba(20, 30, 40, 0.35);
   filter: hue-rotate(var(--h, 0deg)) saturate(0.8);
 }
+
+/* Onglet mystère (« ? ») de la barre du bas, jusqu'à l'ouverture du jardin */
+.mystery-tab {
+  animation: mystery-glow 3.2s ease-in-out infinite;
+}
+@keyframes mystery-glow {
+  0%,
+  100% {
+    box-shadow: 0 0 0 rgb(125 162 255 / 0);
+    color: rgb(170 185 220 / 0.7);
+  }
+  50% {
+    box-shadow: 0 0 14px rgb(125 162 255 / 0.55);
+    color: rgb(244 246 255 / 0.95);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .mystery-tab {
+    animation: none;
+  }
+}

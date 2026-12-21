@@ -15,6 +15,7 @@ import { IconFlower } from '../components/icons'
 import { MilestoneCelebration } from '../components/MilestoneCelebration'
 import { DESKTOP, useMediaQuery } from '../hooks/useMediaQuery'
 import { formatLong, parse, toISO, todayISO } from '../lib/dates'
+import { isGardenOpen } from '../lib/flowers'
 import { isDecember } from '../lib/advent'
 import { milestoneOn, nextMilestone } from '../lib/milestones'
 import { EASE_OUT, rise, stagger } from '../lib/motion'
@@ -89,6 +90,8 @@ export function Home() {
             </motion.span>
             <span className="flex items-center gap-3 pl-10 text-glow italic">
               &amp; {his_name}
+              {/* à partir du 24 décembre, les fleurs se trouvent dans le jardin (onglet « Jardin ») */}
+              {!isGardenOpen() && (
               <Link
                 to="/fleurs"
                 aria-label="Nos fleurs"
@@ -96,6 +99,7 @@ export function Home() {
               >
                 <IconFlower width={22} height={22} />
               </Link>
+              )}
             </span>
           </motion.h1>
           <motion.p variants={rise} className="mt-5 text-mist">

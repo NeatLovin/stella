@@ -3,12 +3,15 @@ import type { MouseEvent } from 'react'
 import { SPRING, SPRING_POP } from '../lib/motion'
 import { NavLink, useLocation, useNavigate } from 'react-router-dom'
 import { useAdventBadge } from './Advent'
-import { IconConstellation, IconFilm, IconGift, IconJar, IconMoon, IconStar } from './icons'
+import { isGardenOpen } from '../lib/flowers'
+import { IconConstellation, IconFilm, IconFlower, IconGift, IconJar, IconMoon, IconStar } from './icons'
 
+// « Nous » au milieu : 3 onglets à gauche, 3 à droite. « Jardin » juste à gauche de « Nous ».
 const tabs = [
-  { to: '/', label: 'Nous', Icon: IconStar },
   { to: '/timeline', label: 'Timeline', Icon: IconConstellation },
   { to: '/bocal', label: 'Bocal', Icon: IconJar },
+  { to: '/jardin', label: 'Jardin', Icon: IconFlower },
+  { to: '/', label: 'Nous', Icon: IconStar },
   { to: '/wishlist', label: 'Wishlist', Icon: IconGift },
   { to: '/cine', label: 'Ciné', Icon: IconFilm },
   { to: '/cycle', label: 'Cycle', Icon: IconMoon },
@@ -29,8 +32,22 @@ export function TabBar() {
   }
   return (
     <nav aria-label="Navigation" className="tabbar-dock pointer-events-none fixed inset-x-0 z-40 flex justify-center px-3">
-      <ul className="glass pointer-events-auto flex h-[var(--tabbar-h)] w-full max-w-[29rem] items-stretch rounded-full p-1.5">
-        {tabs.map(({ to, label, Icon }) => (
+      <ul className="glass pointer-events-auto flex h-[var(--tabbar-h)] w-full max-w-[32rem] items-stretch rounded-full p-1.5">
+        {tabs.map(({ to, label, Icon }) =>
+          to === '/jardin' && !isGardenOpen() ? (
+            // avant le 24 décembre : un « ? » mystère, sans nom ni lien
+            <li key={to} className="flex-1">
+              <span
+                role="img"
+                aria-label="Une surprise, bientôt"
+                className="relative flex h-full flex-col items-center justify-center rounded-full text-mist/70"
+              >
+                <span className="mystery-tab flex h-7 w-7 items-center justify-center rounded-full font-display text-lg leading-none italic ring-1 ring-glow/35">
+                  ?
+                </span>
+              </span>
+            </li>
+          ) : (
           <li key={to} className="flex-1">
             <NavLink
               to={to}
@@ -59,7 +76,7 @@ export function TabBar() {
                   >
                     <Icon width={22} height={22} className={isActive ? 'text-glow drop-shadow-[0_0_8px_rgb(125_162_255/0.9)]' : ''} />
                   </motion.span>
-                  <span className="relative">{label}</span>
+                  <span className="relative text-[0.62rem] sm:text-[0.68rem]">{label}</span>
                   {to === '/' && adventBadge && (
                     <span
                       aria-label="Une étoile du calendrier t’attend"
@@ -70,7 +87,8 @@ export function TabBar() {
               )}
             </NavLink>
           </li>
-        ))}
+          ),
+        )}
       </ul>
     </nav>
   )

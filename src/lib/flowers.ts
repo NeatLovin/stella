@@ -26,4 +26,8 @@ export const FLOWERS: Flower[] = [
 /** Date d'éclosion encore secrète (pas encore décidée) */
 export const isSecretDate = (f: Flower) => !!f.since && f.since >= '9000'
 
+/** Le jardin de Giverny s'ouvre (onglet « Jardin » dévoilé) ce jour-là. Avant : un « ? » sans lien. */
+export const GARDEN_OPENS: ISODate = '2026-12-24'
+export const isGardenOpen = (today: ISODate = todayISO()) => today >= GARDEN_OPENS
+
 export const isBloomed = (f: Flower, today: ISODate = todayISO()) => !f.since || today >= f.since
