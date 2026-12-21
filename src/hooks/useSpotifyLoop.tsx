@@ -43,8 +43,10 @@ export function useSpotifyLoop(uri: string): { muted: boolean; start: () => void
   const hostRef = useRef<HTMLDivElement>(null)
   const ctrl = useRef<Controller | null>(null)
   const [muted, setMuted] = useState(false)
+  const [playing, setPlaying] = useState(false)
   const mutedRef = useRef(false)
-  const wanted = useRef(false) // la musique doit jouer (on est sorti dans le jardin)
+  const playingRef = useRef(false)
+  const wanted = useRef(true) // la musique démarre dès l'ouverture (si le navigateur le permet)
   const started = useRef(false)
 
   useEffect(() => {
@@ -58,16 +60,18 @@ export function useSpotifyLoop(uri: string): { muted: boolean; start: () => void
           if (cancelled) return c.destroy()
           ctrl.current = c
           c.addListener('ready', () => {
-            if (wanted.current && !mutedRef.current && !started.current) {
+            if (wanted.current && !mutedRef.current) {
               started.current = true
               c.play()
             }
           })
-          // en boucle : quand le morceau (ou l'extrait) se termine, on repart du début
           c.addListener('playback_update', (e) => {
             const { isPaused, position, duration } = e.data
-            if (!isPaused || mutedRef.current || !wanted.current || !started.current) return
-            if (duration > 0 && (position === 0 || position >= duration - 1200)) c.play()
+            playingRef.current = !isPaused
+            setPlaying(!isPaused)
+            // en boucle : quand le morceau (ou l'extrait) se termine, on repart du début
+            if (!isPaused || mutedRef.current || !started.current) return
+            if (duration > 0 && position >= duration - 1200) c.play()
           })
         })
       })
@@ -79,27 +83,41 @@ export function useSpotifyLoop(uri: string): { muted: boolean; start: () => void
     }
   }, [uri])
 
+  /** (Re)lance la musique si elle ne joue pas encore : à appeler à chaque geste (le navigateur bloque souvent le son sans geste) */
   const start = useCallback(() => {
     wanted.current = true
-    if (mutedRef.current || started.current || !ctrl.current) return
+    const c = ctrl.current
+    if (mutedRef.current || playingRef.current || !c) return
+    if (started.current) c.resume()
+    else c.play()
     started.current = true
-    ctrl.current.play()
   }, [])
 
   const toggle = useCallback(() => {
+    const c = ctrl.current
+    // le son est bloqué (pas encore de geste) : le bouton sert d'abord à le lancer
+    if (!mutedRef.current && !playingRef.current) {
+      mutedRef.current = false
+      setMuted(false)
+      if (c) {
+        if (started.current) c.resume()
+        else c.play()
+        started.current = true
+      }
+      return
+    }
     const next = !mutedRef.current
     mutedRef.current = next
     setMuted(next)
-    const c = ctrl.current
     if (!c) return
     if (next) c.pause()
-    else if (!started.current) {
+    else {
+      if (started.current) c.resume()
+      else c.play()
       started.current = true
-      wanted.current = true
-      c.play()
-    } else c.resume()
+    }
   }, [])
 
   const host = <div ref={hostRef} aria-hidden className="pointer-events-none fixed bottom-0 left-0 -z-10 h-20 w-[300px] overflow-hidden opacity-0" />
-  return { muted, start, toggle, host }
+  return { muted: muted || !playing, start, toggle, host }
 }

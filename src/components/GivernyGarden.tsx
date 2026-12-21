@@ -178,7 +178,8 @@ function Garden({ onClose }: { onClose: () => void }) {
   }, [])
 
   return (
-    <div className="relative h-full w-full select-none">
+    // chaque premier geste (toucher, clic, touche) relance la musique si le navigateur l'avait bloquée
+    <div className="relative h-full w-full select-none" onPointerDownCapture={music.start} onKeyDownCapture={music.start}>
       <canvas
         ref={canvas}
         role="img"
