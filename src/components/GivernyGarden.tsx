@@ -5,7 +5,9 @@ import { useSettings } from '../context'
 import { useDialog } from '../hooks/useDialog'
 import { useGardenAudio } from '../hooks/useGardenAudio'
 import { useSpotifyLoop } from '../hooks/useSpotifyLoop'
+import { api } from '../lib/api'
 import { FLOWERS, isBloomed, isSecretDate, type FlowerId } from '../lib/flowers'
+import { loadImage, monetize } from '../lib/monetize'
 import type { GivernyHandle } from '../lib/giverny/scene'
 import { GlaieulFlower } from './GlaieulFlower'
 import { LilyEgg } from './LilyEgg'
@@ -413,15 +415,8 @@ function HouseDoor({ opening, ready, waiting, desktop, onEnter }: { opening: boo
       onClick={() => ready && onEnter()}
       style={{ cursor: 'pointer' }}
     >
-      {/* estampes japonaises aux murs, comme dans la maison de Monet (grands écrans) */}
-      {[
-        'left-[6%] top-[22%] h-[26%] w-[11%]',
-        'left-[19%] top-[30%] h-[18%] w-[9%]',
-        'right-[6%] top-[22%] h-[26%] w-[11%]',
-        'right-[19%] top-[30%] h-[18%] w-[9%]',
-      ].map((c, i) => (
-        <span key={i} aria-hidden className={`print-frame absolute hidden md:block ${c}`} style={{ ['--h' as string]: `${(i * 47) % 360}deg` }} />
-      ))}
+      {/* aux murs (grands écrans) : nos photos, repeintes à la manière de Monet, dans des cadres dorés */}
+      <WallPaintings />
       {/* la porte à deux battants */}
       <div className="relative flex h-[min(78svh,720px)] w-[min(92vw,470px)] gap-[4px] rounded-t-md border-[10px] border-[#3f6f90] bg-[#2f5a78] p-[4px] shadow-[0_30px_80px_rgba(20,30,40,.45)] [perspective:1400px]">
         <div className="garden-light pointer-events-none absolute inset-0 rounded-t-sm" style={{ opacity: opening ? 1 : 0, transition: 'opacity 1.2s ease .3s' }} />
@@ -458,5 +453,78 @@ function HouseDoor({ opening, ready, waiting, desktop, onEnter }: { opening: boo
             : 'Touche l’écran pour sortir dans le jardin ✦'}
       </p>
     </motion.div>
+  )
+}
+
+const FRAMES = [
+  'left-[5%] top-[20%] h-[30%] w-[12%]',
+  'left-[19%] top-[30%] h-[20%] w-[9.5%]',
+  'right-[5%] top-[20%] h-[30%] w-[12%]',
+  'right-[19%] top-[30%] h-[20%] w-[9.5%]',
+]
+
+/** Quatre de nos photos au hasard (mur de photos et souvenirs), peintes comme des Monet. Ordinateur seulement. */
+function WallPaintings() {
+  const [srcs, setSrcs] = useState<string[] | null>(null)
+  useEffect(() => {
+    if (!window.matchMedia('(min-width: 768px)').matches) return
+    let cancelled = false
+    Promise.all([api.getPhotos().catch(() => []), api.getTimeline().catch(() => [])])
+      .then(async ([photos, events]) => {
+        const paths = [...new Set([...photos.map((p) => p.image_path), ...events.map((e) => e.image_path).filter((p): p is string => !!p)])]
+        for (let i = paths.length - 1; i > 0; i--) {
+          const j = Math.floor(Math.random() * (i + 1))
+          ;[paths[i], paths[j]] = [paths[j], paths[i]]
+        }
+        const pick = paths.slice(0, 4)
+        if (!pick.length) return
+        const urls = await api.imageUrls(pick)
+        if (!cancelled) setSrcs(pick.map((p) => urls[p]).filter(Boolean))
+      })
+      .catch(() => {})
+    return () => {
+      cancelled = true
+    }
+  }, [])
+  return (
+    <>
+      {FRAMES.map((c, i) => {
+        const src = srcs?.length ? srcs[i % srcs.length] : null
+        return src ? (
+          <MonetFrame key={i} src={src} seed={i + 1} className={c} />
+        ) : (
+          <span key={i} aria-hidden className={`print-frame absolute hidden md:block ${c}`} style={{ ['--h' as string]: `${(i * 47) % 360}deg` }} />
+        )
+      })}
+    </>
+  )
+}
+
+function MonetFrame({ src, seed, className }: { src: string; seed: number; className: string }) {
+  const box = useRef<HTMLDivElement>(null)
+  const [ok, setOk] = useState(true)
+  useEffect(() => {
+    let cancelled = false
+    loadImage(src)
+      .then((img) => {
+        const el = box.current
+        if (cancelled || !el) return
+        const w = Math.round(el.clientWidth * Math.min(2, window.devicePixelRatio || 1))
+        const h = Math.round(el.clientHeight * Math.min(2, window.devicePixelRatio || 1))
+        if (w < 10 || h < 10) return
+        const canvas = monetize(img, w, h, seed)
+        canvas.className = 'h-full w-full'
+        el.replaceChildren(canvas)
+      })
+      .catch(() => !cancelled && setOk(false))
+    return () => {
+      cancelled = true
+    }
+  }, [src, seed])
+  if (!ok) return <span aria-hidden className={`print-frame absolute hidden md:block ${className}`} />
+  return (
+    <span aria-hidden className={`monet-frame absolute hidden md:block ${className}`}>
+      <div ref={box} className="h-full w-full bg-[#c9cbe0]" />
+    </span>
   )
 }
