@@ -681,12 +681,36 @@ export function startGiverny(canvas: HTMLCanvasElement, opts: { onProgress?: (s:
     camera.fov = baseFov * zoom
     camera.updateProjectionMatrix()
   }
+  // Souris (ordinateur) : on tourne la tête rien qu'en bougeant la souris, sans cliquer.
+  // Près des bords gauche/droit de l'écran, on continue de tourner (la souris ne peut pas sortir de l'écran).
+  let edge = 0
+  const hover = (e: PointerEvent) => {
+    const r = canvas.getBoundingClientRect()
+    const nx = (e.clientX - r.left) / r.width
+    edge = nx < 0.07 ? (0.07 - nx) / 0.07 : nx > 0.93 ? -(nx - 0.93) / 0.07 : 0
+    // la souris qui entre dans la fenêtre fait un grand saut : on l'ignore, et on borne chaque mouvement
+    if (fresh) {
+      fresh = false
+      return
+    }
+    const k = 0.0032 * zoom
+    lastLook = performance.now()
+    yaw -= THREE.MathUtils.clamp(e.movementX, -80, 80) * k
+    pitch = THREE.MathUtils.clamp(pitch - THREE.MathUtils.clamp(e.movementY, -80, 80) * k, -1.1, 1.1)
+  }
+  let fresh = true
+  const leave = () => {
+    edge = 0
+    fresh = true
+  }
   const down = (e: PointerEvent) => {
+    if (e.pointerType === 'mouse') return
     pointers.set(e.pointerId, { x: e.clientX, y: e.clientY })
     canvas.setPointerCapture(e.pointerId)
     if (pointers.size === 2) pinch = dist()
   }
   const move = (e: PointerEvent) => {
+    if (e.pointerType === 'mouse') return hover(e)
     const p = pointers.get(e.pointerId)
     if (!p) return
     const dx = e.clientX - p.x
@@ -726,6 +750,8 @@ export function startGiverny(canvas: HTMLCanvasElement, opts: { onProgress?: (s:
   canvas.addEventListener('pointerup', up)
   canvas.addEventListener('pointercancel', up)
   canvas.addEventListener('wheel', wheel, { passive: false })
+  canvas.addEventListener('pointerleave', leave)
+  window.addEventListener('blur', leave)
   window.addEventListener('keydown', keydown)
   window.addEventListener('keyup', keyup)
   cleanups.push(() => {
@@ -734,6 +760,8 @@ export function startGiverny(canvas: HTMLCanvasElement, opts: { onProgress?: (s:
     canvas.removeEventListener('pointerup', up)
     canvas.removeEventListener('pointercancel', up)
     canvas.removeEventListener('wheel', wheel)
+    canvas.removeEventListener('pointerleave', leave)
+    window.removeEventListener('blur', leave)
     window.removeEventListener('keydown', keydown)
     window.removeEventListener('keyup', keyup)
   })
@@ -791,7 +819,7 @@ export function startGiverny(canvas: HTMLCanvasElement, opts: { onProgress?: (s:
     const kf = (keys.has('ArrowUp') || keys.has('KeyW') || keys.has('KeyZ') ? 1 : 0) - (keys.has('ArrowDown') || keys.has('KeyS') ? 1 : 0)
     const ks = (keys.has('KeyD') ? 1 : 0) - (keys.has('KeyA') || keys.has('KeyQ') ? 1 : 0)
     const turn = (keys.has('ArrowLeft') ? 1 : 0) - (keys.has('ArrowRight') ? 1 : 0)
-    yaw += turn * dt * 1.7
+    yaw += turn * dt * 1.7 + edge * dt * 1.5
     let fwd = THREE.MathUtils.clamp(stick.y + kf, -1, 1)
     let side = THREE.MathUtils.clamp(stick.x + ks, -1, 1)
     const mag = Math.hypot(fwd, side)

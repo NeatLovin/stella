@@ -121,7 +121,7 @@ function Garden({ onClose }: { onClose: () => void }) {
             exit={{ opacity: 0 }}
           >
             {desktop
-              ? 'Promène-toi où tu veux avec Z Q S D (ou W A S D, ou les flèches) · clique et glisse pour regarder · molette pour zoomer'
+              ? 'Bouge la souris pour regarder autour de toi · Z Q S D (ou W A S D, ou les flèches) pour te promener · molette pour zoomer'
               : 'Joystick pour te promener où tu veux · glisse le doigt pour regarder autour de toi · pince pour zoomer'}
           </motion.p>
         )}
