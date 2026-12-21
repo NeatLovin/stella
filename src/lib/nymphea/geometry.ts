@@ -139,8 +139,8 @@ export function buildNymphea(entries: FragmentEntry[]): NympheaGeometry {
         }
       const fBud = make(false)
       const fBloom = make(true)
-      const rows = 16
-      const density = ri === 0 ? 11 : ri === 1 ? 10 : 8
+      const rows = 24
+      const density = ri === 0 ? 18 : ri === 1 ? 16 : 13
       for (let r = 0; r < rows; r++) {
         const v = clamp((r + 0.5 + (rand() - 0.5) * 0.6) / rows, 0.03, 0.97)
         const shape = Math.sin(Math.PI * Math.pow(v, 0.6))
@@ -161,7 +161,7 @@ export function buildNymphea(entries: FragmentEntry[]): NympheaGeometry {
           const budCol = new THREE.Color().copy(C.budDeep).lerp(C.budPink, 0.35 + 0.55 * v)
           petalItems.push({
             e: nextEntry(),
-            q: 0.05 + 0.025 * rand(),
+            q: 0.036 + 0.022 * rand(),
             bud: pB,
             qBud: qB,
             bloom: p,
@@ -179,14 +179,14 @@ export function buildNymphea(entries: FragmentEntry[]): NympheaGeometry {
   })
 
   // ---------- Le cœur doré (étamines) ----------
-  for (let k = 0; k < 140; k++) {
+  for (let k = 0; k < 320; k++) {
     const a = rand() * Math.PI * 2
     const r = Math.sqrt(rand()) * 0.22
     const p = new THREE.Vector3(Math.cos(a) * r, 0.22 + 0.12 * (1 - r / 0.22) + rand() * 0.04, Math.sin(a) * r)
     const q = new THREE.Quaternion().setFromEuler(new THREE.Euler(-Math.PI / 2 + (rand() - 0.5) * 0.6, 0, a))
     baseItems.push({
       e: nextEntry(),
-      q: 0.05,
+      q: 0.038,
       bud: p.clone().multiplyScalar(0.5).setY(0.5),
       qBud: q,
       bloom: p,
@@ -211,7 +211,7 @@ export function buildNymphea(entries: FragmentEntry[]): NympheaGeometry {
     { x: -3.5, z: -1.2, r: 0.65, notch: 0.2, rot: 0 },
   ]
   pads.forEach((pd, pi) => {
-    const count = Math.round(330 * pd.r * pd.r)
+    const count = Math.round(780 * pd.r * pd.r)
     for (let k = 0; k < count; k++) {
       const a = rand() * Math.PI * 2
       // l'échancrure : une part de tarte vide
@@ -231,7 +231,7 @@ export function buildNymphea(entries: FragmentEntry[]): NympheaGeometry {
         .lerp(C.padRim, edge > 0.93 ? 0.35 : 0)
       baseItems.push({
         e: nextEntry(),
-        q: 0.04 + 0.03 * rand(),
+        q: 0.03 + 0.024 * rand(),
         bud: p,
         qBud: q,
         bloom: p.clone(),
