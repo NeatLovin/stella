@@ -100,6 +100,7 @@ export function CursorTrail() {
     }
 
     const onMove = (e: PointerEvent) => {
+      if (document.body.dataset.garden) return
       if (e.pointerType !== 'mouse') return
       const speed = px < 0 ? 0 : Math.hypot(e.clientX - px, e.clientY - py)
       px = e.clientX

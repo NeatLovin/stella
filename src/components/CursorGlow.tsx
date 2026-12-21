@@ -21,6 +21,10 @@ export function CursorGlow() {
     }
     const onMove = (e: PointerEvent) => {
       if (e.pointerType !== 'mouse') return
+      if (document.body.dataset.garden) {
+        el.dataset.on = 'false'
+        return
+      }
       x = e.clientX
       y = e.clientY
       el.dataset.on = 'true'

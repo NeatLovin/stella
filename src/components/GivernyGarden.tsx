@@ -16,10 +16,13 @@ export function GivernyGarden({ open, onClose }: { open: boolean; onClose: () =>
   useEffect(() => {
     if (!open) return
     document.body.dataset.playing = '1'
+    // pas de traînée d'étoiles ni de halo de souris dans le jardin
+    document.body.dataset.garden = '1'
     const prev = document.body.style.overflow
     document.body.style.overflow = 'hidden'
     return () => {
       delete document.body.dataset.playing
+      delete document.body.dataset.garden
       document.body.style.overflow = prev
     }
   }, [open])
@@ -90,7 +93,7 @@ function Garden({ onClose }: { onClose: () => void }) {
         ref={canvas}
         role="img"
         aria-label="Le jardin de Monet à Giverny, peint en 3D : le bassin aux nymphéas, le pont japonais et sa glycine, les saules pleureurs. Utilise le joystick pour te promener librement, glisse pour regarder autour de toi et pince pour zoomer."
-        className="absolute inset-0 block h-full w-full touch-none"
+        className="absolute inset-0 block h-full w-full cursor-none touch-none"
         onPointerDown={() => setHint(false)}
       />
       {!ready && !failed && (
