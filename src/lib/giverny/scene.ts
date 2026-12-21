@@ -12,8 +12,8 @@ import { createBrushAtlas, type BrushId } from './brushes'
 export type GivernyHandle = {
   stop: () => void
   setAuto: (on: boolean) => void
-  /** 1 : avancer, -1 : reculer, 0 : s'arrêter (dans le sens où l'on regarde) */
-  setMove: (dir: -1 | 0 | 1) => void
+  /** joystick : x = pas de côté, y = avancer (+) / reculer (-), entre -1 et 1 */
+  setStick: (x: number, y: number) => void
 }
 
 /** Ordinateur ou grand écran : plus de touches, plus fines, rendu plus net */
@@ -270,6 +270,16 @@ const CanvasShader = {
 const POND = { x: 0, z: -11, rx: 9, rz: 4.2 }
 const inPond = (x: number, z: number, margin = 0) =>
   ((x - POND.x) / (POND.rx + margin)) ** 2 + ((z - POND.z) / (POND.rz + margin)) ** 2 < 1
+const BRIDGE_X = 1.5
+const BRIDGE_Z0 = POND.z + POND.rz + 0.6
+const BRIDGE_Z1 = POND.z - POND.rz - 0.6
+const deckY = (z: number) => 0.35 + 1.25 * Math.sin(((z - BRIDGE_Z0) / (BRIDGE_Z1 - BRIDGE_Z0)) * Math.PI)
+const onBridge = (x: number, z: number) => Math.abs(x - BRIDGE_X) < 0.72 && z <= BRIDGE_Z0 + 0.3 && z >= BRIDGE_Z1 - 0.3
+const WILLOWS = [
+  { x: -7.5, z: -7.5, h: 5.5 },
+  { x: 8.2, z: -14.5, h: 6 },
+  { x: -9.5, z: -15.5, h: 6.5 },
+]
 
 function buildGarden(S: Strokes, density: number) {
   const N = (n: number) => Math.round(n * density)
@@ -327,10 +337,9 @@ function buildGarden(S: Strokes, density: number) {
   }
 
   // Le pont japonais : une arche verte au-dessus du bassin, avec sa glycine
-  const bridgeX = 1.5
-  const z0 = POND.z + POND.rz + 0.6
-  const z1 = POND.z - POND.rz - 0.6
-  const deckY = (z: number) => 0.35 + 1.25 * Math.sin(((z - z0) / (z1 - z0)) * Math.PI)
+  const bridgeX = BRIDGE_X
+  const z0 = BRIDGE_Z0
+  const z1 = BRIDGE_Z1
   const green = ['#3f8a5a', '#2f7a52', '#57a06c', '#2a6a4c']
   for (let k = 0; k < N(900); k++) {
     const t = r()
@@ -369,11 +378,7 @@ function buildGarden(S: Strokes, density: number) {
   }
 
   // Saules pleureurs : tronc sombre, rideaux de touches fines qui retombent jusqu'à l'eau
-  const willows = [
-    { x: -7.5, z: -7.5, h: 5.5 },
-    { x: 8.2, z: -14.5, h: 6 },
-    { x: -9.5, z: -15.5, h: 6.5 },
-  ]
+  const willows = WILLOWS
   for (const w of willows) {
     for (let k = 0; k < 120; k++) S.add(v(w.x + (r() - 0.5) * 0.35, (k / 120) * w.h * 0.75, w.z + (r() - 0.5) * 0.35), 0.16, 0.3, (r() - 0.5) * 0.3, col(['#3b2f2a', '#54443a', '#2a2a30'][k % 3]), 'stroke')
     for (let s = 0; s < N(160); s++) {
@@ -651,14 +656,19 @@ export function startGiverny(canvas: HTMLCanvasElement, opts: { onProgress?: (s:
 
   // Regard libre à 360° (un doigt ou la souris), zoom en pinçant (ou à la molette),
   // flèches à l'écran ou clavier pour avancer et reculer, comme dans un jeu à la première personne.
+  // Déplacement libre dans tout le jardin : joystick (téléphone) ou clavier (ordinateur).
+  // « Se balader » suit l'allée jusqu'au pont, en partant du point le plus proche.
   const L = WALK.getLength()
-  let s = 0
-  let yaw = 0 // regard, relatif au sens de l'allée
+  const start = WALK.getPointAt(0)
+  const startTan = WALK.getTangentAt(0)
+  const pos = new THREE.Vector3(start.x, 0, start.z)
+  let s = 0 // avancement de la balade guidée
+  let yaw = Math.atan2(startTan.x, startTan.z) // regard, absolu
   let pitch = -0.06
   let auto = true
-  let moveBtn: -1 | 0 | 1 = 0
+  let lastLook = -10
+  const stick = { x: 0, y: 0 }
   const keys = new Set<string>()
-  let speed = 0
   const pointers = new Map<number, { x: number; y: number }>()
   let pinch = 0
   const LOOK = large ? 0.0042 : 0.0058
@@ -691,6 +701,7 @@ export function startGiverny(canvas: HTMLCanvasElement, opts: { onProgress?: (s:
     }
     // le doigt fait tourner la tête : vers la droite on regarde à droite, vers le haut on lève les yeux
     const k = LOOK * zoom
+    lastLook = performance.now()
     yaw -= dx * k
     pitch = THREE.MathUtils.clamp(pitch - dy * k, -1.1, 1.1)
   }
@@ -707,7 +718,7 @@ export function startGiverny(canvas: HTMLCanvasElement, opts: { onProgress?: (s:
     if (!MOVE_KEYS.includes(e.code)) return
     e.preventDefault()
     keys.add(e.code)
-    if (['ArrowUp', 'ArrowDown', 'KeyW', 'KeyS', 'KeyZ'].includes(e.code)) auto = false
+    if (!['ArrowLeft', 'ArrowRight'].includes(e.code)) auto = false
   }
   const keyup = (e: KeyboardEvent) => keys.delete(e.code)
   canvas.addEventListener('pointerdown', down)
@@ -727,42 +738,107 @@ export function startGiverny(canvas: HTMLCanvasElement, opts: { onProgress?: (s:
     window.removeEventListener('keyup', keyup)
   })
 
-  const pos = new THREE.Vector3()
-  const tan = new THREE.Vector3()
   const look = new THREE.Vector3()
+  const tan = new THREE.Vector3()
+  const target = new THREE.Vector3()
   let prev = performance.now()
   const t0 = prev
-  const WALK_SPEED = 1.5 // mètres par seconde
+  const WALK_SPEED = 1.8 // mètres par seconde
+  const vel = new THREE.Vector2()
+  let eyeY = 1.6
+
+  // Peut-on se tenir ici ? (pas dans l'eau sauf sur le pont, pas dans les saules, pas dans les haies)
+  const free = (x: number, z: number) => {
+    if (onBridge(x, z)) return true
+    if (inPond(x, z, 0.35)) return false
+    for (const w of WILLOWS) if ((x - w.x) ** 2 + (z - w.z) ** 2 < 0.45) return false
+    return (x / 17) ** 2 + ((z + 3) / 22.4) ** 2 < 1
+  }
+  // sur le pont, on reste entre les rambardes
+  const wasOnBridge = () => onBridge(pos.x, pos.z)
+  const tryMove = (dx: number, dz: number) => {
+    const bridge = wasOnBridge()
+    const ok = (x: number, z: number) => free(x, z) && (!bridge || onBridge(x, z) || !inPond(x, z, 0.35))
+    if (ok(pos.x + dx, pos.z + dz)) {
+      pos.x += dx
+      pos.z += dz
+    } else if (ok(pos.x + dx, pos.z)) pos.x += dx // on glisse le long de l'obstacle
+    else if (ok(pos.x, pos.z + dz)) pos.z += dz
+  }
+  // point de la balade le plus proche (pour reprendre la balade guidée d'où l'on est)
+  const nearestS = () => {
+    let best = 0
+    let bd = Infinity
+    for (let i = 0; i <= 200; i++) {
+      WALK.getPointAt(i / 200, target)
+      const d = (target.x - pos.x) ** 2 + (target.z - pos.z) ** 2
+      if (d < bd) {
+        bd = d
+        best = i / 200
+      }
+    }
+    return best
+  }
+
   const loop = (now: number) => {
     if (disposed) return
-    const dt = Math.min(0.05, (now - prev) / 1000)
+    // le premier horodatage d'animation peut précéder performance.now() : jamais de pas nul ou négatif
+    const dt = THREE.MathUtils.clamp((now - prev) / 1000, 0.001, 0.05)
     prev = now
     const t = (now - t0) / 1000
 
-    WALK.getPointAt(s, pos)
-    WALK.getTangentAt(s, tan)
-    const walkYaw = Math.atan2(tan.x, tan.z)
-    // en fin de balade, l'allée se tourne vers le bassin et le pont (la vue des tableaux)
-    const endBlend = THREE.MathUtils.smoothstep(s, 0.86, 1)
-    let d = Math.atan2(POND.x + 1.5 - pos.x, POND.z - pos.z) - walkYaw
-    d = Math.atan2(Math.sin(d), Math.cos(d))
-    const base = walkYaw + d * endBlend
+    // entrées : joystick + clavier (ZQSD / WASD / flèches)
+    const kf = (keys.has('ArrowUp') || keys.has('KeyW') || keys.has('KeyZ') ? 1 : 0) - (keys.has('ArrowDown') || keys.has('KeyS') ? 1 : 0)
+    const ks = (keys.has('KeyD') ? 1 : 0) - (keys.has('KeyA') || keys.has('KeyQ') ? 1 : 0)
+    const turn = (keys.has('ArrowLeft') ? 1 : 0) - (keys.has('ArrowRight') ? 1 : 0)
+    yaw += turn * dt * 1.7
+    let fwd = THREE.MathUtils.clamp(stick.y + kf, -1, 1)
+    let side = THREE.MathUtils.clamp(stick.x + ks, -1, 1)
+    const mag = Math.hypot(fwd, side)
+    if (mag > 1) {
+      fwd /= mag
+      side /= mag
+    }
+    if (mag > 0.05) auto = false
 
-    // avancer = dans le sens où l'on regarde (si on regarde en arrière, on revient sur ses pas)
-    const facing = Math.cos(base + yaw - walkYaw) >= 0 ? 1 : -1
-    const kb = (keys.has('ArrowUp') || keys.has('KeyW') || keys.has('KeyZ') ? 1 : 0) - (keys.has('ArrowDown') || keys.has('KeyS') ? 1 : 0)
-    const input = moveBtn || kb
-    const turn = (keys.has('ArrowLeft') || keys.has('KeyA') || keys.has('KeyQ') ? 1 : 0) - (keys.has('ArrowRight') || keys.has('KeyD') ? 1 : 0)
-    yaw += turn * dt * 1.6
-    const want = input ? input * facing * WALK_SPEED : auto ? WALK_SPEED * 0.45 : 0
-    speed += (want - speed) * (1 - Math.exp(-dt * 5))
-    s = THREE.MathUtils.clamp(s + (speed * dt) / L, 0, 1)
-    if (s >= 1 && auto) auto = false
+    let wantX = 0
+    let wantZ = 0
+    if (auto) {
+      // balade guidée : on avance le long de l'allée, le regard suit doucement (sauf si on regarde ailleurs)
+      s = THREE.MathUtils.clamp(s + (WALK_SPEED * 0.45 * dt) / L, 0, 1)
+      WALK.getPointAt(s, target)
+      WALK.getTangentAt(s, tan)
+      const k = 1 - Math.exp(-dt * 2.5)
+      wantX = ((target.x - pos.x) * k) / dt
+      wantZ = ((target.z - pos.z) * k) / dt
+      if (now - lastLook > 2500) {
+        let d = Math.atan2(tan.x, tan.z) - yaw
+        d = Math.atan2(Math.sin(d), Math.cos(d))
+        yaw += d * (1 - Math.exp(-dt * 0.8))
+      }
+      if (s >= 1) auto = false
+    } else {
+      const fx = Math.sin(yaw)
+      const fz = Math.cos(yaw)
+      // à droite du regard : (-cos, sin) dans ce repère
+      wantX = (fx * fwd - fz * side) * WALK_SPEED
+      wantZ = (fz * fwd + fx * side) * WALK_SPEED
+    }
+    const kv = 1 - Math.exp(-dt * 6)
+    vel.x += (wantX - vel.x) * kv
+    vel.y += (wantZ - vel.y) * kv
+    if (auto) {
+      pos.x += vel.x * dt
+      pos.z += vel.y * dt
+    } else tryMove(vel.x * dt, vel.y * dt)
 
-    const walking = Math.abs(speed) > 0.05 && s > 0 && s < 1
-    const bob = walking ? Math.sin(t * 7) * 0.02 * Math.min(1, Math.abs(speed)) : 0
-    camera.position.set(pos.x, pos.y + bob, pos.z)
-    look.set(pos.x + Math.sin(base + yaw) * Math.cos(pitch), pos.y + bob + Math.sin(pitch), pos.z + Math.cos(base + yaw) * Math.cos(pitch))
+    // hauteur des yeux : monte et descend avec le tablier du pont
+    const wantEye = onBridge(pos.x, pos.z) ? 1.25 + deckY(THREE.MathUtils.clamp(pos.z, BRIDGE_Z1, BRIDGE_Z0)) : 1.6
+    eyeY += (wantEye - eyeY) * (1 - Math.exp(-dt * 8))
+    const sp = vel.length()
+    const bob = sp > 0.1 ? Math.sin(t * 7) * 0.02 * Math.min(1, sp / WALK_SPEED) : 0
+    camera.position.set(pos.x, eyeY + bob, pos.z)
+    look.set(pos.x + Math.sin(yaw) * Math.cos(pitch), eyeY + bob + Math.sin(pitch), pos.z + Math.cos(yaw) * Math.cos(pitch))
     camera.lookAt(look)
     mat.uniforms.uTime.value = t
     mirrorMat.uniforms.uTime.value = t
@@ -771,7 +847,7 @@ export function startGiverny(canvas: HTMLCanvasElement, opts: { onProgress?: (s:
     ;(sky.material as THREE.ShaderMaterial).uniforms.uTime.value = t
     sky.position.copy(camera.position)
     composer.render()
-    opts.onProgress?.(s)
+    opts.onProgress?.(auto ? s : -1)
     raf = requestAnimationFrame(loop)
   }
   raf = requestAnimationFrame(loop)
@@ -779,19 +855,31 @@ export function startGiverny(canvas: HTMLCanvasElement, opts: { onProgress?: (s:
   if (import.meta.env.VITE_DEMO) {
     ;(window as unknown as { __gv?: (p: number) => void }).__gv = (p: number) => {
       auto = false
-      speed = 0
+      vel.set(0, 0)
       s = p
+      WALK.getPointAt(p, target)
+      WALK.getTangentAt(p, tan)
+      pos.set(target.x, 0, target.z)
+      yaw = Math.atan2(tan.x, tan.z)
     }
   }
 
   return {
     setAuto: (on) => {
+      if (on) {
+        s = nearestS()
+        if (s >= 0.99) s = 0
+        if (s === 0) {
+          // retour au début de l'allée
+          WALK.getPointAt(0, target)
+          pos.set(target.x, 0, target.z)
+        }
+      }
       auto = on
-      if (on && s >= 1) s = 0
     },
-    setMove: (dir) => {
-      moveBtn = dir
-      if (dir) auto = false
+    setStick: (x, y) => {
+      stick.x = x
+      stick.y = y
     },
     stop: () => {
       disposed = true

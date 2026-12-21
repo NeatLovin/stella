@@ -5,6 +5,7 @@ import { useDialog } from '../hooks/useDialog'
 import type { GivernyHandle } from '../lib/giverny/scene'
 
 const large = () => Math.min(window.innerWidth, window.innerHeight) >= 700
+const touch = () => window.matchMedia?.('(pointer: coarse)').matches ?? false
 
 // Le jardin de Giverny peint en 3D, où l'on se promène. Prototype (page cachée #/giverny).
 // three.js n'est chargé qu'à l'ouverture.
@@ -53,8 +54,9 @@ function Garden({ onClose }: { onClose: () => void }) {
   const [failed, setFailed] = useState(false)
   const [auto, setAuto] = useState(true)
   const [hint, setHint] = useState(true)
-  const [atEnd, setAtEnd] = useState(false)
-  const desktop = large()
+  const desktop = large() && !touch()
+  const autoRef = useRef(true)
+  autoRef.current = auto
 
   useEffect(() => {
     let cancelled = false
@@ -63,9 +65,9 @@ function Garden({ onClose }: { onClose: () => void }) {
       .then(({ startGiverny }) => {
         if (cancelled || !canvas.current) return
         handle = startGiverny(canvas.current, {
+          // -1 : la balade guidée s'est arrêtée (fin de l'allée ou on a pris la main)
           onProgress: (s) => {
-            const end = s >= 0.999
-            setAtEnd((was) => (was === end ? was : end))
+            if (s < 0 && autoRef.current) setAuto(false)
           },
         })
         if (!handle) setFailed(true)
@@ -82,29 +84,12 @@ function Garden({ onClose }: { onClose: () => void }) {
     }
   }, [])
 
-  useEffect(() => {
-    if (atEnd) setAuto(false)
-  }, [atEnd])
-
-  const hold = (dir: -1 | 1) => ({
-    onPointerDown: (e: React.PointerEvent<HTMLButtonElement>) => {
-      e.currentTarget.setPointerCapture(e.pointerId)
-      garden.current?.setMove(dir)
-      setAuto(false)
-      setHint(false)
-    },
-    onPointerUp: () => garden.current?.setMove(0),
-    onPointerCancel: () => garden.current?.setMove(0),
-    onLostPointerCapture: () => garden.current?.setMove(0),
-    onContextMenu: (e: React.MouseEvent) => e.preventDefault(),
-  })
-
   return (
     <div className="relative h-full w-full select-none">
       <canvas
         ref={canvas}
         role="img"
-        aria-label="Le jardin de Monet à Giverny, peint en 3D : le bassin aux nymphéas, le pont japonais et sa glycine, les saules pleureurs. Glisse pour regarder autour de toi, pince pour zoomer, et utilise les flèches pour avancer ou reculer."
+        aria-label="Le jardin de Monet à Giverny, peint en 3D : le bassin aux nymphéas, le pont japonais et sa glycine, les saules pleureurs. Utilise le joystick pour te promener librement, glisse pour regarder autour de toi et pince pour zoomer."
         className="absolute inset-0 block h-full w-full touch-none"
         onPointerDown={() => setHint(false)}
       />
@@ -136,14 +121,24 @@ function Garden({ onClose }: { onClose: () => void }) {
             exit={{ opacity: 0 }}
           >
             {desktop
-              ? 'Clique et glisse pour regarder autour de toi · molette pour zoomer · ↑ ↓ (ou les flèches) pour avancer et reculer'
-              : 'Glisse le doigt pour regarder autour de toi · pince pour zoomer · flèches pour avancer et reculer'}
+              ? 'Promène-toi où tu veux avec Z Q S D (ou W A S D, ou les flèches) · clique et glisse pour regarder · molette pour zoomer'
+              : 'Joystick pour te promener où tu veux · glisse le doigt pour regarder autour de toi · pince pour zoomer'}
           </motion.p>
         )}
       </AnimatePresence>
 
       {ready && (
         <div className="pointer-events-none absolute inset-x-0 bottom-0 flex items-end justify-between px-5 pb-[max(1.25rem,env(safe-area-inset-bottom))]">
+          {desktop ? (
+            <span />
+          ) : (
+            <Joystick
+              onChange={(x, y) => {
+                garden.current?.setStick(x, y)
+                if (x || y) setHint(false)
+              }}
+            />
+          )}
           <button
             type="button"
             className="pointer-events-auto rounded-full bg-night/45 px-5 py-2.5 text-sm text-starlight backdrop-blur"
@@ -153,36 +148,58 @@ function Garden({ onClose }: { onClose: () => void }) {
               garden.current?.setAuto(next)
             }}
           >
-            {auto ? '⏸ Pause' : atEnd ? '↺ Recommencer' : '▶ Se balader'}
+            {auto ? '⏸ Pause' : '▶ Se balader'}
           </button>
-          <div className="pointer-events-auto flex flex-col gap-3">
-            <button
-              type="button"
-              aria-label="Avancer"
-              className="flex h-16 w-16 touch-none items-center justify-center rounded-full bg-night/45 text-starlight backdrop-blur active:scale-95 active:bg-night/65"
-              {...hold(1)}
-            >
-              <Arrow up />
-            </button>
-            <button
-              type="button"
-              aria-label="Reculer"
-              className="flex h-16 w-16 touch-none items-center justify-center rounded-full bg-night/45 text-starlight backdrop-blur active:scale-95 active:bg-night/65"
-              {...hold(-1)}
-            >
-              <Arrow />
-            </button>
-          </div>
         </div>
       )}
     </div>
   )
 }
 
-function Arrow({ up = false }: { up?: boolean }) {
+/** Joystick virtuel (comme dans les jeux mobiles) : on pousse le bouton dans la direction où l'on veut aller */
+function Joystick({ onChange }: { onChange: (x: number, y: number) => void }) {
+  const base = useRef<HTMLDivElement>(null)
+  const [knob, setKnob] = useState({ x: 0, y: 0 })
+  const R = 44
+  const update = (e: React.PointerEvent) => {
+    const r = base.current?.getBoundingClientRect()
+    if (!r) return
+    let dx = e.clientX - (r.left + r.width / 2)
+    let dy = e.clientY - (r.top + r.height / 2)
+    const m = Math.hypot(dx, dy)
+    if (m > R) {
+      dx *= R / m
+      dy *= R / m
+    }
+    setKnob({ x: dx, y: dy })
+    onChange(dx / R, -dy / R)
+  }
+  const release = () => {
+    setKnob({ x: 0, y: 0 })
+    onChange(0, 0)
+  }
   return (
-    <svg viewBox="0 0 24 24" className={`h-7 w-7 ${up ? '' : 'rotate-180'}`} fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
-      <path d="M12 19V5M5.5 11.5 12 5l6.5 6.5" />
-    </svg>
+    <div
+      ref={base}
+      role="application"
+      aria-label="Joystick : pousse pour te déplacer"
+      className="pointer-events-auto relative h-32 w-32 touch-none rounded-full border border-starlight/25 bg-night/30 backdrop-blur"
+      onPointerDown={(e) => {
+        e.currentTarget.setPointerCapture(e.pointerId)
+        update(e)
+      }}
+      onPointerMove={(e) => {
+        if (e.currentTarget.hasPointerCapture(e.pointerId)) update(e)
+      }}
+      onPointerUp={release}
+      onPointerCancel={release}
+      onLostPointerCapture={release}
+      onContextMenu={(e) => e.preventDefault()}
+    >
+      <div
+        className="absolute left-1/2 top-1/2 h-14 w-14 rounded-full bg-starlight/75 shadow-lg"
+        style={{ transform: `translate(calc(-50% + ${knob.x}px), calc(-50% + ${knob.y}px))` }}
+      />
+    </div>
   )
 }
