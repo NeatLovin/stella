@@ -19,6 +19,7 @@ import { Cycle } from './pages/Cycle'
 import { Flowers } from './pages/Flowers'
 import { NympheaTest } from './pages/NympheaTest'
 import { GivernyTest } from './pages/GivernyTest'
+import { FlowerPreview } from './pages/FlowerPreview'
 import { Home } from './pages/Home'
 import { Jar } from './pages/Jar'
 import { Timeline } from './pages/Timeline'
@@ -121,6 +122,8 @@ function AnimatedRoutes() {
           <Route path="/fleurs" element={<Flowers />} />
           <Route path="/nymphea" element={<NympheaTest />} />
           <Route path="/giverny" element={<GivernyTest />} />
+          <Route path="/glaieul" element={<FlowerPreview id="glaieul" />} />
+          <Route path="/lys" element={<FlowerPreview id="lys" />} />
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
       </motion.div>
