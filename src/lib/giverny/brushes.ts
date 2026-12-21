@@ -43,6 +43,30 @@ export function createBrushAtlas(): BrushAtlas {
     ctx.restore()
   }
 
+  // Relief de la peinture : stries claires et sombres à l'intérieur de chaque touche (couleur = relief, alpha = forme)
+  const impasto = (x: number, y: number, w: number, h: number, horizontal: boolean) => {
+    ctx.save()
+    ctx.globalCompositeOperation = 'source-atop'
+    for (let i = 0; i < 40; i++) {
+      const g = Math.round(150 + rnd() * 105)
+      ctx.strokeStyle = `rgb(${g},${g},${g})`
+      ctx.globalAlpha = 0.5
+      ctx.lineWidth = 2 + rnd() * 5
+      ctx.beginPath()
+      if (horizontal) {
+        const yy = y + rnd() * h
+        ctx.moveTo(x, yy)
+        ctx.lineTo(x + w, yy + (rnd() - 0.5) * 6)
+      } else {
+        const xx = x + rnd() * w
+        ctx.moveTo(xx, y)
+        ctx.lineTo(xx + (rnd() - 0.5) * 6, y + h)
+      }
+      ctx.stroke()
+    }
+    ctx.restore()
+  }
+
   ctx.fillStyle = '#fff'
   ctx.strokeStyle = '#fff'
 
@@ -53,6 +77,7 @@ export function createBrushAtlas(): BrushAtlas {
   ctx.bezierCurveTo(half - 8, half / 2 + 22, half - 60, half - 44, 36, half - 52)
   ctx.bezierCurveTo(14, half - 70, 10, half / 2 + 20, 20, half / 2)
   ctx.fill()
+  impasto(0, 0, half, half, true)
   bristles(16, 44, half - 30, half - 96, true)
 
   // 2. Tache ronde irrégulière (cellule haut-droite)
@@ -66,6 +91,7 @@ export function createBrushAtlas(): BrushAtlas {
     else ctx.moveTo(x, y)
   }
   ctx.fill()
+  impasto(half, 0, half, half, true)
   bristles(half + 24, 30, half - 48, half - 60, true)
 
   // 3. Virgule courbe (cellule bas-gauche)
@@ -75,6 +101,7 @@ export function createBrushAtlas(): BrushAtlas {
   ctx.moveTo(40, half + half * 0.75)
   ctx.quadraticCurveTo(half * 0.3, half + 30, half - 40, half + half * 0.35)
   ctx.stroke()
+  impasto(0, half, half, half, true)
   bristles(30, half + 40, half - 60, half - 80, true)
 
   // 4. Touche fine et longue (cellule bas-droite), verticale : herbe, saule
@@ -83,6 +110,7 @@ export function createBrushAtlas(): BrushAtlas {
   ctx.quadraticCurveTo(half + half / 2 + 26, half + half / 2, half + half / 2 + 6, size - 8)
   ctx.quadraticCurveTo(half + half / 2 - 12, half + half / 2, half + half / 2 - 4, half + 10)
   ctx.fill()
+  impasto(half, half, half, half, false)
 
   const texture = new THREE.CanvasTexture(c)
   texture.generateMipmaps = true

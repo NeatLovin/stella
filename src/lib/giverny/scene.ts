@@ -57,44 +57,67 @@ class Strokes {
   }
 }
 
-function strokeMaterial(tex: THREE.Texture, fogColor: THREE.Color) {
+function strokeMaterial(tex: THREE.Texture, fogColor: THREE.Color, mirror = false) {
   return new THREE.ShaderMaterial({
     side: THREE.DoubleSide,
-    uniforms: { uTex: { value: tex }, uTime: { value: 0 }, uFog: { value: fogColor } },
+    uniforms: {
+      uTex: { value: tex },
+      uTime: { value: 0 },
+      uFog: { value: fogColor },
+      uMirror: { value: mirror ? 1 : 0 },
+      uPond: { value: new THREE.Vector4(POND.x, POND.z, POND.rx, POND.rz) },
+    },
     vertexShader: /* glsl */ `
       attribute vec3 aPos; attribute vec2 aSize; attribute float aRot; attribute vec3 aColor;
       attribute vec4 aUvRect; attribute vec3 aExtra;
-      uniform float uTime;
-      varying vec2 vUv; varying vec3 vColor; varying float vFog;
+      uniform float uTime; uniform float uMirror;
+      varying vec2 vUv; varying vec3 vColor; varying float vFog; varying vec3 vWorld; varying float vSeed;
       void main() {
         vec3 p = aPos;
-        // le vent : les touches légères balancent doucement
         float sw = aExtra.y;
         p.x += sin(uTime * 0.9 + aExtra.z + p.z * 0.3) * sw;
         p.z += cos(uTime * 0.7 + aExtra.z) * sw * 0.6;
+        // Reflet dans le bassin : le jardin retourné sous l'eau
+        if (uMirror > 0.5) p.y = -p.y;
         float c = cos(aRot), s = sin(aRot);
         vec2 corner = position.xy * aSize;
         corner = vec2(c * corner.x - s * corner.y, s * corner.x + c * corner.y);
         vec4 mv;
+        vec3 world;
+        float near = smoothstep(0.35, 1.8, -(modelViewMatrix * vec4(p, 1.0)).z);
+        corner *= near;
         if (aExtra.x < 0.5) {
           mv = modelViewMatrix * vec4(p, 1.0);
           mv.xy += corner;
+          world = p;
         } else {
-          mv = modelViewMatrix * vec4(p + vec3(corner.x, 0.0, corner.y), 1.0);
+          world = p + vec3(corner.x, 0.0, corner.y);
+          mv = modelViewMatrix * vec4(world, 1.0);
         }
+        vWorld = world;
         vUv = mix(aUvRect.xy, aUvRect.zw, uv);
-        // petite variation de couleur par touche, comme une peinture mélangée sur la palette
-        vColor = aColor * (0.88 + 0.24 * fract(sin(aExtra.z * 91.7) * 43758.5));
-        vFog = smoothstep(14.0, 42.0, -mv.z);
+        vSeed = fract(sin(aExtra.z * 91.7) * 43758.5);
+        vColor = aColor * (0.86 + 0.28 * vSeed);
+        vFog = smoothstep(18.0, 50.0, -mv.z);
         gl_Position = projectionMatrix * mv;
       }`,
     fragmentShader: /* glsl */ `
-      uniform sampler2D uTex; uniform vec3 uFog;
-      varying vec2 vUv; varying vec3 vColor; varying float vFog;
+      uniform sampler2D uTex; uniform vec3 uFog; uniform float uMirror; uniform vec4 uPond;
+      varying vec2 vUv; varying vec3 vColor; varying float vFog; varying vec3 vWorld; varying float vSeed;
       void main() {
-        float a = texture2D(uTex, vUv).a;
-        if (a < 0.45) discard;
-        vec3 col = mix(vColor, uFog, vFog * 0.75);
+        vec4 t = texture2D(uTex, vUv);
+        if (t.a < 0.45) discard;
+        if (uMirror > 0.5) {
+          vec2 q = (vWorld.xz - uPond.xy) / uPond.zw;
+          if (dot(q, q) > 1.0) discard;
+        }
+        // relief de la peinture (stries claires et sombres) et touches de couleur complémentaire, comme chez Monet
+        vec3 col = vColor * mix(0.78, 1.18, t.r);
+        float acc = fract(vSeed * 7.13);
+        if (acc < 0.08) col = mix(col, vec3(0.95, 0.62, 0.35), 0.28);
+        else if (acc < 0.16) col = mix(col, vec3(0.55, 0.45, 0.85), 0.3);
+        if (uMirror > 0.5) col = mix(col * 0.72, vec3(0.32, 0.36, 0.62), 0.35);
+        col = mix(col, uFog, vFog * 0.6);
         gl_FragColor = vec4(col, 1.0);
         #include <colorspace_fragment>
       }`,
@@ -104,7 +127,8 @@ function strokeMaterial(tex: THREE.Texture, fogColor: THREE.Color) {
 /** Sol et eau peints : une couche de bruit en touches allongées, verte pour l'herbe, bleu-violet pour l'eau */
 function paintedSurface(kind: 'grass' | 'water') {
   return new THREE.ShaderMaterial({
-    uniforms: { uTime: { value: 0 }, uKind: { value: kind === 'water' ? 1 : 0 } },
+    transparent: kind === 'water',
+    uniforms: { uTime: { value: 0 }, uKind: { value: kind === 'water' ? 1 : 0 }, uPond: { value: new THREE.Vector4(POND.x, POND.z, POND.rx, POND.rz) } },
     vertexShader: /* glsl */ `
       varying vec2 vXZ; varying float vDepth;
       void main() {
@@ -115,7 +139,7 @@ function paintedSurface(kind: 'grass' | 'water') {
         gl_Position = projectionMatrix * mv;
       }`,
     fragmentShader: /* glsl */ `
-      uniform float uTime; uniform float uKind;
+      uniform float uTime; uniform float uKind; uniform vec4 uPond;
       varying vec2 vXZ; varying float vDepth;
       float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
       float noise(vec2 p) { vec2 i = floor(p), f = fract(p); vec2 u = f * f * (3.0 - 2.0 * f);
@@ -128,6 +152,7 @@ function paintedSurface(kind: 'grass' | 'water') {
       }
       void main() {
         vec3 col;
+        if (uKind < 0.5) { vec2 q = (vXZ - uPond.xy) / uPond.zw; if (dot(q, q) < 1.0) discard; }
         if (uKind > 0.5) {
           vec2 p = vXZ + vec2(uTime * 0.05, uTime * 0.02);
           float n = fbm(p * 0.35);
@@ -141,9 +166,15 @@ function paintedSurface(kind: 'grass' | 'water') {
           col = mix(vec3(0.16, 0.34, 0.16), vec3(0.35, 0.55, 0.22), smoothstep(0.3, 0.75, n));
           col = mix(col, vec3(0.55, 0.62, 0.3), strokes(p + fbm(p) * 0.5, 2.0, 2.0) * 0.35);
           col = mix(col, vec3(0.1, 0.22, 0.14), strokes(p * 1.4 + 9.0, 2.4, 4.0) * 0.3);
+          // l'allée : sol crème au soleil, ombres lilas, sous les touches de gravier
+          float pd = abs(vXZ.x - sin(vXZ.y * 0.18) * 1.2);
+          float onPath = (1.0 - smoothstep(0.75, 1.05, pd)) * step(-4.6, vXZ.y) * step(vXZ.y, 16.2);
+          vec3 sand = mix(vec3(0.9, 0.82, 0.7), vec3(0.68, 0.64, 0.82), smoothstep(0.45, 0.7, fbm(vXZ * 0.9 + 3.0)));
+          sand = mix(sand, vec3(0.96, 0.9, 0.78), strokes(vXZ * 2.0, 2.4, 3.0) * 0.4);
+          col = mix(col, sand, onPath);
         }
-        col = mix(col, vec3(0.78, 0.8, 0.88), smoothstep(14.0, 42.0, vDepth) * 0.6);
-        gl_FragColor = vec4(col, 1.0);
+        col = mix(col, vec3(0.78, 0.8, 0.88), smoothstep(18.0, 50.0, vDepth) * 0.6);
+        gl_FragColor = vec4(col, uKind > 0.5 ? 0.62 : 1.0);
         #include <colorspace_fragment>
       }`,
   })
@@ -174,6 +205,35 @@ function skyMaterial() {
   })
 }
 
+/**
+ * Filtre « peinture à l'huile » (Kuwahara) : chaque pixel prend la couleur moyenne du quart de voisinage
+ * le plus uniforme. Les détails se fondent en aplats de touches, comme sur une toile.
+ */
+const KuwaharaShader = {
+  uniforms: { tDiffuse: { value: null }, uTexel: { value: new THREE.Vector2(1, 1) } },
+  vertexShader: `varying vec2 vUv; void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
+  fragmentShader: /* glsl */ `
+    uniform sampler2D tDiffuse; uniform vec2 uTexel; varying vec2 vUv;
+    void sector(vec2 o, inout vec3 bestMean, inout float bestVar) {
+      vec3 m = vec3(0.0); vec3 m2 = vec3(0.0);
+      for (int j = 0; j <= 3; j++) for (int i = 0; i <= 3; i++) {
+        vec3 c = texture2D(tDiffuse, vUv + (o * vec2(float(i), float(j))) * uTexel).rgb;
+        m += c; m2 += c * c;
+      }
+      m /= 16.0; m2 = m2 / 16.0 - m * m;
+      float v = m2.r + m2.g + m2.b;
+      if (v < bestVar) { bestVar = v; bestMean = m; }
+    }
+    void main() {
+      vec3 best = vec3(0.0); float bv = 1e9;
+      sector(vec2(-1.0, -1.0), best, bv);
+      sector(vec2(1.0, -1.0), best, bv);
+      sector(vec2(-1.0, 1.0), best, bv);
+      sector(vec2(1.0, 1.0), best, bv);
+      gl_FragColor = vec4(best, 1.0);
+    }`,
+}
+
 /** Finition « toile » : grain de la toile, couleurs adoucies, vignettage */
 const CanvasShader = {
   uniforms: { tDiffuse: { value: null }, uRes: { value: new THREE.Vector2(1, 1) } },
@@ -187,7 +247,7 @@ const CanvasShader = {
       float weave = (sin(px.x * 1.6) * sin(px.y * 1.6)) * 0.025 + (hash(floor(px / 2.0)) - 0.5) * 0.05;
       col += weave;
       float l = dot(col, vec3(0.299, 0.587, 0.114));
-      col = mix(vec3(l), col, 1.08);
+      col = mix(vec3(l), col, 1.18);
       vec2 d = vUv - 0.5;
       col *= 1.0 - dot(d, d) * 0.55;
       gl_FragColor = vec4(col, 1.0);
@@ -229,10 +289,18 @@ function buildGarden(S: Strokes) {
   }
 
   // Reflets clairs à la surface (touches horizontales posées sur l'eau)
-  for (let k = 0; k < 500; k++) {
+  for (let k = 0; k < 1800; k++) {
     const a = r() * Math.PI * 2
     const d = Math.sqrt(r())
-    S.add(v(POND.x + Math.cos(a) * POND.rx * d, 0.025, POND.z + Math.sin(a) * POND.rz * d), 0.5 + r() * 0.5, 0.07, 0, col(['#a9bdf2', '#cbb6e8', '#8fb5c8'][Math.floor(r() * 3)]), 'stroke', MODE_FLAT)
+    S.add(
+      v(POND.x + Math.cos(a) * POND.rx * d, 0.025, POND.z + Math.sin(a) * POND.rz * d),
+      0.4 + r() * 0.5,
+      0.08,
+      (r() - 0.5) * 0.15,
+      col(['#a9bdf2', '#cbb6e8', '#8fb5c8', '#6b5fb0', '#3f7f86', '#e9c7dc'][Math.floor(r() * 6)]),
+      'stroke',
+      MODE_FLAT,
+    )
   }
 
   // Berges : herbes hautes et iris le long du bassin
@@ -272,10 +340,20 @@ function buildGarden(S: Strokes) {
     }
   }
   // arceau de la glycine
-  for (let k = 0; k < 200; k++) {
+  for (let k = 0; k < 900; k++) {
     const t = r()
     const z = z0 + (z1 - z0) * t
-    S.add(v(bridgeX + (r() - 0.5) * 2, deckY(z) + 2.55 + (r() - 0.5) * 0.15, z), 0.28, 0.1, (r() - 0.5) * 0.5, col('#3d6e3c'), 'stroke')
+    const fl = r() < 0.45
+    S.add(
+      v(bridgeX + (r() - 0.5) * 2.2, deckY(z) + 2.55 + (r() - 0.5) * 0.3, z),
+      fl ? 0.13 : 0.15,
+      fl ? 0.16 : 0.1,
+      r() * 6,
+      col(fl ? ['#8e72d6', '#b29ae8', '#c9b6f0'][Math.floor(r() * 3)] : ['#3d6e3c', '#5a8a4a', '#7aa05a'][Math.floor(r() * 3)]),
+      fl ? 'dab' : 'comma',
+      MODE_BILLBOARD,
+      0.02,
+    )
   }
 
   // Saules pleureurs : tronc sombre, rideaux de touches fines qui retombent jusqu'à l'eau
@@ -286,7 +364,7 @@ function buildGarden(S: Strokes) {
   ]
   for (const w of willows) {
     for (let k = 0; k < 120; k++) S.add(v(w.x + (r() - 0.5) * 0.35, (k / 120) * w.h * 0.75, w.z + (r() - 0.5) * 0.35), 0.16, 0.3, (r() - 0.5) * 0.3, col(['#3b2f2a', '#54443a', '#2a2a30'][k % 3]), 'stroke')
-    for (let s = 0; s < 110; s++) {
+    for (let s = 0; s < 160; s++) {
       const a = r() * Math.PI * 2
       const rad = 0.6 + r() * 2.6
       const top = w.h * (0.75 + r() * 0.3)
@@ -311,34 +389,131 @@ function buildGarden(S: Strokes) {
     }
   }
 
-  // L'allée de gravier, peinte en touches crème et lilas
-  for (let k = 0; k < 1600; k++) {
+  // L'allée de gravier : touches crème au soleil, lilas et bleues dans l'ombre (comme chez Monet)
+  for (let k = 0; k < 4500; k++) {
     const z = -4 + r() * 20
     const pathX = Math.sin(z * 0.18) * 1.2
-    S.add(v(pathX + (r() - 0.5) * 1.7, 0.02, z), 0.32, 0.12, (r() - 0.5) * 0.6, col(['#d9c8b0', '#cdb9c9', '#e6d8c0', '#bfae9e'][Math.floor(r() * 4)]), 'stroke', MODE_FLAT)
+    const off = (r() - 0.5) * 1.8
+    const shade = Math.sin(z * 0.9 + off * 1.3) + 0.6 * Math.sin(z * 2.3 - off * 2.9 + 1.7) > 0.7
+    const pal = shade ? ['#b7a8d6', '#a6a2d8', '#c9b3d0', '#9fb0d8'] : ['#efe0c4', '#f3d9b8', '#e6d3c9', '#f6ead0', '#ddc9a8']
+    S.add(v(pathX + off, 0.02 + r() * 0.01, z), 0.18 + r() * 0.12, 0.07, (r() - 0.5) * 0.5, col(pal[Math.floor(r() * pal.length)]), 'stroke', MODE_FLAT)
   }
-
-  // Allée et massifs fleuris de chaque côté
-  for (let k = 0; k < 5200; k++) {
+  // Capucines qui débordent sur l'allée (la Grande Allée de Giverny)
+  for (let k = 0; k < 2600; k++) {
     const z = -4 + r() * 20
     const side = r() < 0.5 ? -1 : 1
     const pathX = Math.sin(z * 0.18) * 1.2
-    const x = pathX + side * (1.1 + r() * 4)
+    const x = pathX + side * (0.55 + r() * 0.6)
+    const flower = r() < 0.45
+    S.add(
+      v(x, 0.04 + r() * 0.14, z),
+      flower ? 0.1 : 0.14,
+      flower ? 0.09 : 0.12,
+      r() * 6,
+      col(flower ? ['#f07a2a', '#e8452a', '#f6b13a', '#d93a2a'][Math.floor(r() * 4)] : ['#5f9a3a', '#7ab04a', '#4a8a4a'][Math.floor(r() * 3)]),
+      flower ? 'dab' : 'comma',
+      MODE_BILLBOARD,
+      0.01,
+    )
+  }
+  // Arceaux de roses grimpantes au-dessus de l'allée
+  for (let i = 0; i < 6; i++) {
+    const z = -2 + i * 3.2
+    const pathX = Math.sin(z * 0.18) * 1.2
+    for (let k = 0; k < 420; k++) {
+      const t = r() * Math.PI
+      const x = pathX + Math.cos(t) * 1.25 + (r() - 0.5) * 0.25
+      const y = Math.sin(t) * 2.6 + (r() - 0.5) * 0.25
+      const rose = r() < 0.5
+      S.add(
+        v(x, Math.max(0.1, y), z + (r() - 0.5) * 0.35),
+        rose ? 0.12 : 0.16,
+        rose ? 0.11 : 0.12,
+        r() * 6,
+        col(rose ? ['#f28aa8', '#e8567a', '#fbd0dc', '#d23a5a'][Math.floor(r() * 4)] : ['#3f6a3a', '#5a8a44', '#2f5040'][Math.floor(r() * 3)]),
+        rose ? 'dab' : 'comma',
+        MODE_BILLBOARD,
+        0.01,
+      )
+    }
+  }
+
+  // Allée et massifs fleuris de chaque côté
+  for (let k = 0; k < 16000; k++) {
+    const z = -4 + r() * 20
+    const side = r() < 0.5 ? -1 : 1
+    const pathX = Math.sin(z * 0.18) * 1.2
+    const x = pathX + side * (1.05 + r() * 4)
     if (inPond(x, z, 1.2)) continue
     const h = r() * (0.5 + 0.7 * Math.abs(x - pathX) / 5)
     const flower = r() < 0.55
     const palette = flower ? ['#e9668a', '#f2a0b8', '#f6d26a', '#ef8a4a', '#9a7ce0', '#fff3f6', '#d84a5a'] : ['#2f6a3a', '#4f8a3f', '#6fa04a', '#3a5f4a']
-    S.add(v(x, h + 0.05, z), flower ? 0.13 : 0.22, flower ? 0.12 : 0.26, r() * 6, col(palette[Math.floor(r() * palette.length)]), flower ? 'dab' : 'stroke', MODE_BILLBOARD, 0.02)
+    S.add(v(x, h + 0.05, z), flower ? 0.13 : 0.2, flower ? 0.12 : 0.22, r() * 6, col(palette[Math.floor(r() * palette.length)]), flower ? 'dab' : 'stroke', MODE_BILLBOARD, 0.02)
   }
 
   // Arbres et haies du fond qui referment le jardin
-  for (let k = 0; k < 7000; k++) {
+  for (let k = 0; k < 20000; k++) {
     const a = r() * Math.PI * 2
     const rad = 19 + r() * 9
     const x = Math.cos(a) * rad
     const z = -6 + Math.sin(a) * rad
     const y = r() * (4 + 3 * Math.abs(Math.sin(a * 3)))
-    S.add(v(x, y, z), 0.6, 0.48, r() * 6, col(['#355f3a', '#4e7a44', '#6b8f56', '#2c4a46', '#7a9a6a'][Math.floor(r() * 5)]), 'dab')
+    S.add(v(x, y, z), 0.5, 0.4, r() * 6, col(['#355f3a', '#4e7a44', '#6b8f56', '#2c4a46', '#7a9a6a', '#4a5f8a', '#8aa86a', '#5d6f3a'][Math.floor(r() * 8)]), 'dab', MODE_BILLBOARD, 0.02)
+  }
+
+  // Herbe : tout le sol est couvert de petites touches vertes, jaunes et bleutées
+  for (let k = 0; k < 16000; k++) {
+    const a = r() * Math.PI * 2
+    const rad = Math.sqrt(r()) * 20
+    const x = Math.cos(a) * rad
+    const z = -4 + Math.sin(a) * rad
+    if (inPond(x, z, 0.25)) continue
+    const pathX = Math.sin(z * 0.18) * 1.2
+    if (z > -4.5 && z < 16 && Math.abs(x - pathX) < 0.85) continue
+    const h = 0.05 + r() * 0.22
+    S.add(
+      v(x, h, z),
+      0.28,
+      0.11,
+      Math.PI / 2 + (r() - 0.5) * 1.2,
+      col(['#3e7a3a', '#5b9440', '#7aa84a', '#2f6a4a', '#9ab85a', '#4f8a6a', '#6a8a3a'][Math.floor(r() * 7)]),
+      'stroke',
+      MODE_BILLBOARD,
+      0.01,
+    )
+  }
+
+  // Buissons et rhododendrons autour du bassin et dans le pré
+  for (let b = 0; b < 30; b++) {
+    const a = r() * Math.PI * 2
+    const far = b < 14
+    const bx = far ? POND.x + Math.cos(a) * (POND.rx + 2 + r() * 3) : (r() - 0.5) * 26
+    const bz = far ? POND.z + Math.sin(a) * (POND.rz + 2 + r() * 3) : -2 + r() * 14
+    const pathX = Math.sin(bz * 0.18) * 1.2
+    if (Math.abs(bx - pathX) < 2.2 && bz > -5) continue
+    if (inPond(bx, bz, 0.8)) continue
+    const rad = 0.6 + r() * 0.9
+    const bloom = r() < 0.5 ? ['#e86a9a', '#f3a6c6', '#c94a7a'] : ['#f0d070', '#f6e6a0', '#e9a04a']
+    for (let k = 0; k < 260; k++) {
+      const u = r() * Math.PI * 2
+      const w = Math.acos(2 * r() - 1)
+      const rr = rad * Math.cbrt(r())
+      const p = v(bx + Math.sin(w) * Math.cos(u) * rr, rad * 0.8 + Math.cos(w) * rr * 0.8, bz + Math.sin(w) * Math.sin(u) * rr)
+      if (p.y < 0.05) continue
+      const flower = r() < 0.3
+      S.add(p, flower ? 0.16 : 0.26, flower ? 0.14 : 0.2, r() * 6, col(flower ? bloom[Math.floor(r() * 3)] : ['#2f5f3a', '#3f7a44', '#5a8a4a', '#2a4a5a'][Math.floor(r() * 4)]), flower ? 'dab' : 'stroke', MODE_BILLBOARD, 0.015)
+    }
+  }
+
+  // Ciel peint : grandes touches crème, bleues, roses et lilas sur la voûte
+  for (let k = 0; k < 4200; k++) {
+    const a = r() * Math.PI * 2
+    const el = Math.asin(0.05 + r() * 0.85)
+    const R = 62
+    const p = v(Math.cos(a) * Math.cos(el) * R, Math.sin(el) * R, -6 + Math.sin(a) * Math.cos(el) * R)
+    const hi = el / (Math.PI / 2)
+    const palette = hi > 0.45 ? ['#8fa8e8', '#a9bdf2', '#7f9ce0', '#c4cff5'] : ['#f6ead8', '#f2d7df', '#d9d0f2', '#c4d6f2', '#f8f0e4']
+    S.add(p, 3.2 + r() * 2.6, 1.1 + r() * 0.8, (r() - 0.5) * 0.9, col(palette[Math.floor(r() * palette.length)]), 'stroke')
   }
 }
 
@@ -352,8 +527,8 @@ const WALK = new THREE.CatmullRomCurve3([
   new THREE.Vector3(1.5, 1.75, -5.6),
   new THREE.Vector3(1.5, 3.2, -11),
   new THREE.Vector3(1.5, 1.75, -16.4),
-  new THREE.Vector3(-2, 1.6, -18.5),
-  new THREE.Vector3(-8, 1.6, -18),
+  new THREE.Vector3(-1.5, 1.6, -17.4),
+  new THREE.Vector3(-5, 1.6, -16.6),
 ])
 
 function hasWebGL() {
@@ -384,6 +559,18 @@ export function startGiverny(canvas: HTMLCanvasElement, opts: { onProgress?: (s:
   buildGarden(S)
   const strokes = S.mesh(mat)
   scene.add(strokes.mesh)
+  // Reflet du jardin dans le bassin (même touches, retournées sous l'eau)
+  const mirrorMat = strokeMaterial(atlas.texture, fog, true)
+  const mirror = new THREE.Mesh(strokes.mesh.geometry, mirrorMat)
+  mirror.frustumCulled = false
+  scene.add(mirror)
+  // Fond du bassin : la couleur du ciel qui s'y reflète, sous les reflets
+  const bedMat = new THREE.MeshBasicMaterial({ color: '#9fb2e2' })
+  const bed = new THREE.Mesh(new THREE.CircleGeometry(1, 64), bedMat)
+  bed.rotation.x = -Math.PI / 2
+  bed.scale.set(POND.rx * 1.05, POND.rz * 1.05, 1)
+  bed.position.set(POND.x, -14, POND.z)
+  scene.add(bed)
 
   const sky = new THREE.Mesh(new THREE.SphereGeometry(90, 32, 16), skyMaterial())
   scene.add(sky)
@@ -399,7 +586,12 @@ export function startGiverny(canvas: HTMLCanvasElement, opts: { onProgress?: (s:
   scene.add(water)
 
   const composer = new EffectComposer(renderer)
+  // Rendu en résolution réduite, puis filtre « huile » : plus doux, plus peint, et plus léger pour le téléphone
+  const paintRatio = () => Math.max(1, renderer.getPixelRatio() * 0.75)
+  composer.setPixelRatio(paintRatio())
   composer.addPass(new RenderPass(scene, camera))
+  const kuwahara = new ShaderPass(KuwaharaShader)
+  composer.addPass(kuwahara)
   const canvasPass = new ShaderPass(CanvasShader)
   composer.addPass(canvasPass)
   composer.addPass(new OutputPass())
@@ -407,6 +599,9 @@ export function startGiverny(canvas: HTMLCanvasElement, opts: { onProgress?: (s:
   cleanups.push(() => {
     strokes.dispose()
     mat.dispose()
+    mirrorMat.dispose()
+    bed.geometry.dispose()
+    bedMat.dispose()
     atlas.dispose()
     sky.geometry.dispose()
     ;(sky.material as THREE.Material).dispose()
@@ -424,6 +619,8 @@ export function startGiverny(canvas: HTMLCanvasElement, opts: { onProgress?: (s:
     camera.updateProjectionMatrix()
     renderer.setSize(w, h, false)
     composer.setSize(w, h)
+    const pr = paintRatio()
+    kuwahara.uniforms.uTexel.value.set(1 / (w * pr), 1 / (h * pr))
     canvasPass.uniforms.uRes.value.set(w * renderer.getPixelRatio(), h * renderer.getPixelRatio())
   }
   fit()
@@ -479,12 +676,19 @@ export function startGiverny(canvas: HTMLCanvasElement, opts: { onProgress?: (s:
     WALK.getPointAt(s, pos)
     WALK.getPointAt(Math.min(1, s + 0.02), ahead)
     const dir = ahead.sub(pos).setY(0).normalize()
-    const base = Math.atan2(dir.x, dir.z)
+    // en fin de balade, le regard se tourne vers le bassin et le pont (la vue des tableaux)
+    const endBlend = THREE.MathUtils.smoothstep(s, 0.86, 1)
+    const toPond = Math.atan2(POND.x + 1.5 - pos.x, POND.z - pos.z)
+    const walkYaw = Math.atan2(dir.x, dir.z)
+    let d = toPond - walkYaw
+    d = Math.atan2(Math.sin(d), Math.cos(d))
+    const base = walkYaw + d * endBlend
     const bob = Math.sin(t * 3.2) * 0.015 * (Math.abs(sTarget - s) > 0.001 || auto ? 1 : 0)
     camera.position.set(pos.x, pos.y + bob, pos.z)
     look.set(pos.x + Math.sin(base + yaw) * Math.cos(pitch), pos.y + Math.sin(pitch), pos.z + Math.cos(base + yaw) * Math.cos(pitch))
     camera.lookAt(look)
     mat.uniforms.uTime.value = t
+    mirrorMat.uniforms.uTime.value = t
     grassMat.uniforms.uTime.value = t
     waterMat.uniforms.uTime.value = t
     ;(sky.material as THREE.ShaderMaterial).uniforms.uTime.value = t
@@ -494,6 +698,13 @@ export function startGiverny(canvas: HTMLCanvasElement, opts: { onProgress?: (s:
     raf = requestAnimationFrame(loop)
   }
   raf = requestAnimationFrame(loop)
+  // Accès de test (build démo uniquement) : se placer à un endroit précis de la balade
+  if (import.meta.env.VITE_DEMO) {
+    ;(window as unknown as { __gv?: (p: number) => void }).__gv = (p: number) => {
+      auto = false
+      s = sTarget = p
+    }
+  }
 
   return {
     setAuto: (on) => (auto = on),
