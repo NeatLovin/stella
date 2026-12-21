@@ -20,6 +20,7 @@
 :root {
   color-scheme: dark;
   --tabbar-h: 3.9rem;
+  --hump: 1.35rem; /* bosse du bouton « Nous » au-dessus de la barre */
   --tabbar-gap: max(0.75rem, env(safe-area-inset-bottom));
 }
 
@@ -85,7 +86,7 @@ select {
 }
 
 .safe-bottom {
-  padding-bottom: calc(var(--tabbar-h) + var(--tabbar-gap) + 2rem);
+  padding-bottom: calc(var(--tabbar-h) + var(--hump) + var(--tabbar-gap) + 2rem);
 }
 
 .safe-top {
@@ -477,4 +478,13 @@ select {
   .mystery-tab {
     animation: none;
   }
+}
+
+/* Remplissage du verre de la barre à bosse (même rendu que .glass, sans bordure : le liseré est un SVG) */
+.glass-fill {
+  background:
+    linear-gradient(180deg, rgb(255 255 255 / 0.08), rgb(255 255 255 / 0.02)),
+    linear-gradient(rgb(9 14 44 / 0.8), rgb(9 14 44 / 0.8));
+  -webkit-backdrop-filter: blur(20px) saturate(170%);
+  backdrop-filter: blur(20px) saturate(170%);
 }
