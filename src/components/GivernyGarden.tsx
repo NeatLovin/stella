@@ -485,14 +485,14 @@ function HouseDoor({
       {/* aux murs (grands écrans) : nos photos, repeintes à la manière de Monet, dans des cadres dorés */}
       <WallPaintings />
       {/* la porte à deux battants */}
-      <div className="relative flex h-[min(78svh,720px)] w-[min(92vw,470px)] gap-[4px] rounded-t-md border-[10px] border-[#3f6f90] bg-[#2f5a78] p-[4px] shadow-[0_30px_80px_rgba(20,30,40,.45)] [perspective:1400px]">
+      <div className="relative flex h-[min(78svh,720px)] w-[min(92vw,470px)] md:h-[min(84svh,860px)] md:w-[min(46vw,600px)] gap-[4px] rounded-t-md border-[10px] border-[#3f6f90] bg-[#2f5a78] p-[4px] shadow-[0_30px_80px_rgba(20,30,40,.45)] [perspective:1400px]">
         <div className="garden-light pointer-events-none absolute inset-0 rounded-t-sm" style={{ opacity: opening ? 1 : 0, transition: 'opacity 1.2s ease .3s' }} />
         {leaf('left')}
         {leaf('right')}
 
         {/* le mot collé sur la porte */}
         <div
-          className="absolute left-1/2 top-[14%] z-10 w-[86%] max-w-[380px]"
+          className="absolute left-1/2 top-[14%] z-10 w-[86%] max-w-[380px] md:top-[9%] md:w-[90%] md:max-w-[540px]"
           style={{ opacity: opening ? 0 : 1, transform: `translateX(-50%) rotate(-1.6deg) ${opening ? 'translateY(30px)' : ''}`, transition: 'opacity .5s, transform .5s' }}
           onClick={(e) => e.stopPropagation()}
         >
@@ -507,14 +507,14 @@ function HouseDoor({
               <span className="mt-1 block text-sm text-[#5a5248]">✉ Relire mon mot</span>
             </button>
           ) : (
-          <div className="note-paper max-h-[min(52svh,470px)] overflow-y-auto rounded-[3px] px-6 pb-6 pt-7 text-[#2a2620] shadow-[0_12px_30px_rgba(0,0,0,.35)]">
-            <p className="font-display text-2xl italic text-[#1f3fd8]">Pour {her_name || 'toi'} ✦</p>
+          <div className="note-paper max-h-[min(52svh,470px)] overflow-y-auto rounded-[3px] px-6 pb-6 pt-7 md:max-h-[min(66svh,640px)] md:px-9 md:pb-8 md:pt-9 text-[#2a2620] shadow-[0_12px_30px_rgba(0,0,0,.35)]">
+            <p className="font-display text-2xl italic text-[#1f3fd8] md:text-[2.1rem]">Pour {her_name || 'toi'} ✦</p>
             {paragraphs.map((p, i) => (
-              <p key={i} className="mt-3 font-display text-[1.07rem] leading-relaxed">
+              <p key={i} className="mt-3 font-display text-[1.07rem] leading-relaxed md:mt-4 md:text-[1.38rem] md:leading-[1.65]">
                 {p}
               </p>
             ))}
-            {his_name && <p className="mt-4 text-right font-display text-lg italic">{his_name}</p>}
+            {his_name && <p className="mt-4 text-right font-display text-lg italic md:text-2xl">{his_name}</p>}
           </div>
           )}
         </div>
