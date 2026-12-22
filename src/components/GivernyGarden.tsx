@@ -10,11 +10,29 @@ import { FLOWERS, isBloomed, isSecretDate, type FlowerId } from '../lib/flowers'
 import { loadImage, monetize } from '../lib/monetize'
 import type { GivernyHandle } from '../lib/giverny/scene'
 import { GlaieulFlower } from './GlaieulFlower'
+import { IconFlower } from './icons'
 import { LilyEgg } from './LilyEgg'
 import { LoveRose } from './LoveRose'
 import { NympheaFlower } from './NympheaFlower'
 
 const fmtDay = new Intl.DateTimeFormat('fr-CH', { day: 'numeric', month: 'long' })
+
+// Nombre de fois qu'on est sorti dans le jardin, sur cet appareil (porte et mode d'emploi : seulement au début)
+const VISITS_KEY = 'stella.gardenVisits'
+const readVisits = () => {
+  try {
+    return Number(localStorage.getItem(VISITS_KEY)) || 0
+  } catch {
+    return 0
+  }
+}
+const addVisit = () => {
+  try {
+    localStorage.setItem(VISITS_KEY, String(readVisits() + 1))
+  } catch {
+    /* navigation privée */
+  }
+}
 
 const large = () => Math.min(window.innerWidth, window.innerHeight) >= 700
 const touch = () => window.matchMedia?.('(pointer: coarse)').matches ?? false
@@ -88,6 +106,9 @@ function Garden({ onClose }: { onClose: () => void }) {
   // porte de la maison → ouverture → jardin
   const [phase, setPhase] = useState<'door' | 'opening' | 'garden'>('door')
   const [wantIn, setWantIn] = useState(false)
+  const [visits] = useState(readVisits) // visites précédentes, à l'ouverture
+  // « Nos fleurs » dans le jardin (la collection n'a plus de bouton sur l'accueil à partir du 24 décembre)
+  const [showFlowers, setShowFlowers] = useState(false)
   // musique : le fichier audio privé s'il est là (fiable, en boucle, volume réglable), sinon le lecteur Spotify
   const file = useGardenAudio()
   const spotify = useSpotifyLoop(GARDEN_TRACK, file.available === false)
@@ -104,9 +125,15 @@ function Garden({ onClose }: { onClose: () => void }) {
   }
   const closeFlower = () => {
     setOpenFlower(null)
-    garden.current?.setPaused(false)
+    if (!showFlowersRef.current) garden.current?.setPaused(false)
     // la fleur a retiré le drapeau « jeu en cours » en se fermant : on le remet pour le jardin
     document.body.dataset.playing = '1'
+  }
+  const showFlowersRef = useRef(false)
+  showFlowersRef.current = showFlowers
+  const toggleFlowers = (on: boolean) => {
+    setShowFlowers(on)
+    garden.current?.setPaused(on)
   }
   // Sortir de la maison : la porte s'ouvre, le jardin reprend vie, la musique commence
   const enter = () => {
@@ -131,24 +158,27 @@ function Garden({ onClose }: { onClose: () => void }) {
     if (phase !== 'opening') return
     const t = window.setTimeout(() => {
       setPhase('garden')
-      setHint(true) // le mode d'emploi n'apparaît qu'une fois dehors
+      addVisit()
+      if (visits < 2) setHint(true) // le mode d'emploi : une fois dehors, et seulement les 2 premières visites
     }, 1900)
     return () => clearTimeout(t)
-  }, [phase])
+  }, [phase, visits])
   useEffect(() => {
     if (!hint) return
     const t = window.setTimeout(() => setHint(false), 9000)
     return () => clearTimeout(t)
   }, [hint])
 
-  const keysRef = useRef({ openIt, enter, toggle: music.toggle, phase })
-  keysRef.current = { openIt, enter, toggle: music.toggle, phase }
+  const keysRef = useRef({ openIt, enter, toggle: music.toggle, phase, toggleFlowers, showFlowers })
+  keysRef.current = { openIt, enter, toggle: music.toggle, phase, toggleFlowers, showFlowers }
   useEffect(() => {
     // ordinateur : E ou Entrée pour sortir de la maison, puis pour ouvrir la fleur devant soi ; M pour la musique
     const onKey = (e: KeyboardEvent) => {
       const k = keysRef.current
       if (e.code === 'KeyM') return k.toggle()
+      if (e.code === 'KeyF' && k.phase === 'garden') return k.toggleFlowers(!k.showFlowers) // F : Nos fleurs
       if (e.code !== 'KeyE' && e.code !== 'Enter') return
+      if (k.showFlowers) return
       if (k.phase === 'door') k.enter()
       else if (k.phase === 'garden') k.openIt()
     }
@@ -203,6 +233,7 @@ function Garden({ onClose }: { onClose: () => void }) {
             ready={ready || failed}
             waiting={wantIn && !ready}
             desktop={desktop}
+            returning={visits > 0}
             onEnter={enter}
           />
         )}
@@ -211,6 +242,18 @@ function Garden({ onClose }: { onClose: () => void }) {
       <div className="pointer-events-none absolute inset-x-0 top-0 z-20 flex items-center justify-between px-4 pt-[max(0.75rem,env(safe-area-inset-top))]">
         <span className="font-display rounded-full bg-night/35 px-3 py-1 text-lg italic text-starlight backdrop-blur">Giverny</span>
         <span className="flex items-center gap-2">
+        {phase === 'garden' && (
+          <button
+            type="button"
+            onClick={() => toggleFlowers(true)}
+            aria-label="Nos fleurs"
+            title={desktop ? 'F pour ouvrir Nos fleurs' : undefined}
+            className="pointer-events-auto flex h-11 items-center gap-1.5 rounded-full bg-night/40 px-3.5 text-starlight backdrop-blur"
+          >
+            <IconFlower width={20} height={20} />
+            {!desktop ? null : <span className="text-sm">Nos fleurs</span>}
+          </button>
+        )}
         {desktop && file.available && (
           <label className="pointer-events-auto flex h-11 items-center gap-2 rounded-full bg-night/40 px-4 text-starlight backdrop-blur">
             <span className="sr-only">Volume de la musique</span>
@@ -295,6 +338,14 @@ function Garden({ onClose }: { onClose: () => void }) {
         )}
       </AnimatePresence>
 
+      <FlowersSheet
+        open={showFlowers}
+        onClose={() => toggleFlowers(false)}
+        onOpen={(id) => {
+          garden.current?.setPaused(true)
+          setOpenFlower(id)
+        }}
+      />
       <LoveRose open={openFlower === 'jetaime'} onClose={closeFlower} />
       <GlaieulFlower open={openFlower === 'glaieul'} onClose={closeFlower} />
       <LilyEgg open={openFlower === 'lys'} onClose={closeFlower} />
@@ -383,7 +434,23 @@ function IconSound({ muted }: { muted: boolean }) {
  * L'intérieur de la maison de Monet, juste derrière la porte d'entrée : murs peints, porte vitrée
  * à deux battants qui laisse deviner la lumière du jardin, et un mot pour Sarah collé dessus.
  */
-function HouseDoor({ opening, ready, waiting, desktop, onEnter }: { opening: boolean; ready: boolean; waiting: boolean; desktop: boolean; onEnter: () => void }) {
+function HouseDoor({
+  opening,
+  ready,
+  waiting,
+  desktop,
+  returning,
+  onEnter,
+}: {
+  opening: boolean
+  ready: boolean
+  waiting: boolean
+  desktop: boolean
+  returning: boolean
+  onEnter: () => void
+}) {
+  // déjà venue : le mot est replié (on peut le relire) et un grand bouton permet de sortir tout de suite
+  const [unfolded, setUnfolded] = useState(!returning)
   const { her_name, his_name, giverny_message } = useSettings()
   const paragraphs = (giverny_message || 'Bienvenue chez Monet.').split(/\n\s*\n/).filter(Boolean)
   const leaf = (side: 'left' | 'right') => (
@@ -430,6 +497,16 @@ function HouseDoor({ opening, ready, waiting, desktop, onEnter }: { opening: boo
           onClick={(e) => e.stopPropagation()}
         >
           <span aria-hidden className="absolute -top-3 left-1/2 z-10 h-6 w-24 -translate-x-1/2 rotate-[3deg] bg-[#9fc3ff]/55 shadow-sm" />
+          {!unfolded ? (
+            <button
+              type="button"
+              onClick={() => setUnfolded(true)}
+              className="note-paper mx-auto block w-[min(100%,15rem)] rounded-[3px] px-5 pb-4 pt-6 text-center text-[#2a2620] shadow-[0_12px_30px_rgba(0,0,0,.35)]"
+            >
+              <span className="block font-display text-xl italic text-[#1f3fd8]">Pour {her_name || 'toi'} ✦</span>
+              <span className="mt-1 block text-sm text-[#5a5248]">✉ Relire mon mot</span>
+            </button>
+          ) : (
           <div className="note-paper max-h-[min(52svh,470px)] overflow-y-auto rounded-[3px] px-6 pb-6 pt-7 text-[#2a2620] shadow-[0_12px_30px_rgba(0,0,0,.35)]">
             <p className="font-display text-2xl italic text-[#1f3fd8]">Pour {her_name || 'toi'} ✦</p>
             {paragraphs.map((p, i) => (
@@ -439,9 +516,23 @@ function HouseDoor({ opening, ready, waiting, desktop, onEnter }: { opening: boo
             ))}
             {his_name && <p className="mt-4 text-right font-display text-lg italic">{his_name}</p>}
           </div>
+          )}
         </div>
       </div>
 
+      {returning && ready && !waiting ? (
+        <button
+          type="button"
+          onClick={(e) => {
+            e.stopPropagation()
+            onEnter()
+          }}
+          className="mt-5 rounded-full bg-electric px-6 py-3 font-medium text-starlight shadow-[0_0_30px_rgba(46,91,255,.6)]"
+          style={{ opacity: opening ? 0 : 1, transition: 'opacity .4s' }}
+        >
+          Sortir directement dans le jardin ✦{desktop ? ' (E)' : ''}
+        </button>
+      ) : (
       <p
         className={`mt-5 rounded-full bg-night/55 px-5 py-2.5 text-center text-sm text-starlight backdrop-blur ${ready && !waiting ? 'animate-pulse' : ''}`}
         style={{ opacity: opening ? 0 : 1, transition: 'opacity .4s' }}
@@ -452,6 +543,7 @@ function HouseDoor({ opening, ready, waiting, desktop, onEnter }: { opening: boo
             ? 'Appuie sur E pour sortir dans le jardin ✦'
             : 'Touche l’écran pour sortir dans le jardin ✦'}
       </p>
+      )}
     </motion.div>
   )
 }
@@ -528,5 +620,71 @@ function MonetFrame({ src, seed, className }: { src: string; seed: number; class
     <span aria-hidden className={`monet-frame absolute hidden md:block ${className}`}>
       <div ref={box} className="h-full w-full bg-[#c9cbe0]" />
     </span>
+  )
+}
+
+/** « Nos fleurs », ouvert depuis le jardin : les fleurs écloses s'ouvrent, les autres attendent leur date */
+function FlowersSheet({ open, onClose, onOpen }: { open: boolean; onClose: () => void; onOpen: (id: FlowerId) => void }) {
+  const ref = useRef<HTMLDivElement>(null)
+  useDialog(open, ref, onClose)
+  const found = FLOWERS.filter((f) => isBloomed(f)).length
+  return (
+    <AnimatePresence>
+      {open && (
+        <motion.div
+          className="absolute inset-0 z-30 flex items-end justify-center bg-night/45 px-3 pb-[max(1rem,env(safe-area-inset-bottom))] backdrop-blur-sm sm:items-center"
+          initial={{ opacity: 0 }}
+          animate={{ opacity: 1 }}
+          exit={{ opacity: 0 }}
+          onClick={onClose}
+        >
+          <motion.div
+            ref={ref}
+            role="dialog"
+            aria-label="Nos fleurs"
+            className="glass w-full max-w-md rounded-3xl p-5"
+            initial={{ y: 30 }}
+            animate={{ y: 0 }}
+            exit={{ y: 30 }}
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-baseline justify-between">
+              <h2 className="font-display text-2xl italic text-starlight">Nos fleurs</h2>
+              <button type="button" onClick={onClose} aria-label="Fermer" className="text-xl text-mist">
+                ×
+              </button>
+            </div>
+            <p className="mt-1 text-sm text-mist">
+              {found} écloses sur {FLOWERS.length} · elles poussent aussi dans le jardin, cherche le halo bleu ✦
+            </p>
+            <ul className="mt-4 grid grid-cols-2 gap-3">
+              {FLOWERS.map((f) => {
+                const bloomed = isBloomed(f)
+                return (
+                  <li key={f.id}>
+                    <button
+                      type="button"
+                      disabled={!bloomed}
+                      onClick={() => onOpen(f.id)}
+                      className={`flex h-full w-full flex-col items-center rounded-2xl p-3 text-center ring-1 ${
+                        bloomed ? 'bg-electric/15 ring-electric/50 hover:bg-electric/25' : 'bg-night/40 ring-starlight/10'
+                      }`}
+                    >
+                      <span className="text-3xl" style={{ filter: bloomed ? f.tint : 'grayscale(1) brightness(.7)' }} aria-hidden>
+                        {bloomed ? f.emoji : '🌱'}
+                      </span>
+                      <span className="mt-1 font-display text-lg italic text-starlight">{bloomed ? f.name : 'Un bouton fermé'}</span>
+                      <span className="mt-0.5 text-xs text-mist">
+                        {bloomed ? f.blurb : isSecretDate(f) ? 'Il éclora un jour, promis' : `Éclora le ${fmtDay.format(new Date(f.since + 'T12:00:00'))}`}
+                      </span>
+                    </button>
+                  </li>
+                )
+              })}
+            </ul>
+          </motion.div>
+        </motion.div>
+      )}
+    </AnimatePresence>
   )
 }
