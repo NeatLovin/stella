@@ -30,7 +30,8 @@ export function useGardenAudio() {
     cancelAnimationFrame(fade.current)
     const t0 = performance.now()
     const step = (now: number) => {
-      const k = Math.min(1, (now - t0) / 2500)
+      // l'horodatage d'animation peut précéder performance.now() : jamais de volume négatif
+      const k = Math.min(1, Math.max(0, (now - t0) / 2500))
       a.volume = volRef.current * k
       if (k < 1) fade.current = requestAnimationFrame(step)
     }
@@ -52,7 +53,12 @@ export function useGardenAudio() {
     api
       .imageUrls([GARDEN_AUDIO_PATH])
       .then((u) => {
-        const url = u[GARDEN_AUDIO_PATH]
+        let url = u[GARDEN_AUDIO_PATH]
+        // build démo : fichier de test pour vérifier la lecture
+        if (import.meta.env.VITE_DEMO) {
+          url = localStorage.getItem('stella.testAudio') || url
+          ;(window as unknown as { __gardenAudio?: () => HTMLAudioElement | null }).__gardenAudio = () => audio.current
+        }
         if (cancelled) return
         if (!url) return setAvailable(false)
         const a = new Audio(url)

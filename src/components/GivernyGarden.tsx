@@ -52,8 +52,16 @@ export function GivernyGarden({ open, onClose }: { open: boolean; onClose: () =>
     const f = () => {
       if (!document.pointerLockElement) unlockedAt.current = performance.now()
     }
+    // idem pour le plein écran : Échap en sort d'abord
+    const g = () => {
+      if (!document.fullscreenElement) unlockedAt.current = performance.now()
+    }
     document.addEventListener('pointerlockchange', f)
-    return () => document.removeEventListener('pointerlockchange', f)
+    document.addEventListener('fullscreenchange', g)
+    return () => {
+      document.removeEventListener('pointerlockchange', f)
+      document.removeEventListener('fullscreenchange', g)
+    }
   }, [])
   useDialog(open, root, () => {
     if (document.pointerLockElement || performance.now() - unlockedAt.current < 400) return
@@ -70,6 +78,8 @@ export function GivernyGarden({ open, onClose }: { open: boolean; onClose: () =>
       delete document.body.dataset.playing
       delete document.body.dataset.garden
       document.body.style.overflow = prev
+      // en quittant le jardin, on sort aussi du plein écran ouvert à la sortie de la maison
+      if (document.fullscreenElement) document.exitFullscreen().catch(() => {})
     }
   }, [open])
 
@@ -144,6 +154,9 @@ function Garden({ onClose }: { onClose: () => void }) {
       return
     }
     garden.current?.setPaused(false)
+    // ordinateur : plein écran dès qu'on ouvre la porte (il faut le demander pendant le clic ou l'appui de touche)
+    if (desktop && document.fullscreenEnabled && !document.fullscreenElement)
+      document.documentElement.requestFullscreen({ navigationUI: 'hide' }).catch(() => {})
     garden.current?.lockPointer()
     music.start()
     setPhase('opening')
@@ -251,7 +264,12 @@ function Garden({ onClose }: { onClose: () => void }) {
             className="pointer-events-auto flex h-11 items-center gap-1.5 rounded-full bg-night/40 px-3.5 text-starlight backdrop-blur"
           >
             <IconFlower width={20} height={20} />
-            {!desktop ? null : <span className="text-sm">Nos fleurs</span>}
+            {desktop && (
+              <>
+                <span className="text-sm">Nos fleurs</span>
+                <kbd className="ml-1 rounded bg-starlight/15 px-1.5 py-0.5 font-sans text-[0.7rem] text-starlight/85">F</kbd>
+              </>
+            )}
           </button>
         )}
         {desktop && file.available && (
@@ -277,9 +295,10 @@ function Garden({ onClose }: { onClose: () => void }) {
           onClick={music.toggle}
           aria-label={music.muted ? 'Remettre la musique' : 'Couper la musique'}
           title={desktop ? 'M pour couper ou remettre la musique' : undefined}
-          className="pointer-events-auto flex h-11 w-11 items-center justify-center rounded-full bg-night/40 text-starlight backdrop-blur"
+          className={`pointer-events-auto flex h-11 items-center justify-center gap-1.5 rounded-full bg-night/40 text-starlight backdrop-blur ${desktop ? 'px-3.5' : 'w-11'}`}
         >
           <IconSound muted={music.muted} />
+          {desktop && <kbd className="rounded bg-starlight/15 px-1.5 py-0.5 font-sans text-[0.7rem] text-starlight/85">M</kbd>}
         </button>
         <button
           type="button"
@@ -301,7 +320,7 @@ function Garden({ onClose }: { onClose: () => void }) {
             exit={{ opacity: 0 }}
           >
             {desktop
-              ? 'Bouge la souris pour regarder autour de toi · Z Q S D (ou W A S D, ou les flèches) pour te promener · molette pour zoomer · M pour la musique · Échap pour libérer la souris · des fleurs bleues se cachent dans le jardin ✦'
+              ? 'Bouge la souris pour regarder autour de toi · Z Q S D (ou W A S D, ou les flèches) pour te promener · molette pour zoomer · M pour la musique · F pour Nos fleurs · Échap pour libérer la souris · des fleurs bleues se cachent dans le jardin ✦'
               : 'Joystick pour te promener où tu veux · glisse le doigt pour regarder autour de toi · pince pour zoomer · des fleurs bleues se cachent dans le jardin ✦'}
           </motion.p>
         )}
