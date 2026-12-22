@@ -52,7 +52,7 @@ export function TabBar() {
               </span>
             </li>
           ) : (
-          <li key={to} className={to === '/' ? 'flex-[1.45]' : 'flex-1'}>
+          <li key={to} className={to === '/' ? 'w-[4.8rem] flex-none' : 'flex-1'}>
             <NavLink
               to={to}
               end={to === '/'}
@@ -128,8 +128,8 @@ function GlassHump() {
       const r = H / 2
       const cx = W / 2
       const y0 = hump
-      // la bosse épouse un cercle autour du bouton « Nous » (onglet 1,45 fois plus large que les autres)
-      const navW = (W - 12) * (1.45 / 7.45)
+      // la bosse épouse un cercle autour du bouton « Nous » (largeur fixe, mesurée pour coller sur tous les écrans)
+      const navW = el.parentElement?.querySelector<HTMLElement>('.home-tab')?.clientWidth || 77
       const rc = navW / 2 + 6
       const f = 12 // congé entre la barre et le cercle
       const at = (y: number) => Math.sqrt(Math.max(0, rc * rc - (rc - y) ** 2))
