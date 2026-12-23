@@ -7,11 +7,10 @@ import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer
 import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js'
 import { ShaderPass } from 'three/examples/jsm/postprocessing/ShaderPass.js'
 import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js'
-import { buildInterior, type Interior } from './interior'
+import { buildInterior, FLOOR_Y } from './interior'
 import { createBrushAtlas, type BrushId } from './brushes'
 
-export type GardenSpot = 'enter' | 'exit' | null
-export type GardenMode = 'garden' | 'interior'
+export type GardenSpot = 'note' | null
 
 export type GivernyHandle = {
   stop: () => void
@@ -22,8 +21,10 @@ export type GivernyHandle = {
   setPaused: (on: boolean) => void
   /** capture la souris (à appeler pendant un clic ou un appui de touche) */
   lockPointer: () => void
-  /** passer du jardin à l'intérieur de la maison (et inversement), au bon endroit */
-  setMode: (m: GardenMode) => void
+  /** nos photos (liens signés, les plus importantes d'abord) : repeintes à la Monet dans les cadres de la maison */
+  setPaintings: (urls: string[]) => void
+  /** se replacer dans l'entrée, face à la porte ouverte sur le jardin */
+  goToEntrance: () => void
 }
 
 /** Les fleurs de « Nos fleurs », cachées dans le jardin */
@@ -1113,8 +1114,6 @@ export function startGiverny(
     stations?: StationState[]
     onNear?: (id: StationId | null) => void
     onSpot?: (spot: GardenSpot) => void
-    /** nos photos (liens signés) : repeintes à la Monet dans les cadres de l'atelier (lues à la première visite) */
-    paintings?: () => string[]
   } = {},
 ): GivernyHandle | null {
   if (!hasWebGL()) return null
@@ -1158,9 +1157,29 @@ export function startGiverny(
   // Volumes de la maison sous les touches (mur rose, toit d'ardoise) : aucun trou entre les coups de pinceau
   scene.fog = new THREE.Fog(fog, 30, 110)
   const wallMat = new THREE.MeshBasicMaterial({ color: '#d89892' })
-  const wall = new THREE.Mesh(new THREE.BoxGeometry(HOUSE.w, HOUSE.h, HOUSE.d), wallMat)
-  wall.position.set(0, HOUSE.h / 2, HOUSE.z + HOUSE.d / 2)
-  scene.add(wall)
+  // la maison est creuse : façade (avec l'ouverture de la porte), côtés et arrière ; l'intérieur est dedans
+  const shellGeos: THREE.BufferGeometry[] = []
+  const shell = (w: number, h: number, x: number, y: number, z: number, rotY: number) => {
+    const g = new THREE.PlaneGeometry(w, h)
+    g.rotateY(rotY)
+    shellGeos.push(g)
+    const me = new THREE.Mesh(g, wallMat)
+    me.position.set(x, y, z)
+    scene.add(me)
+  }
+  const DOOR_HALF = 0.75
+  shell(HOUSE.w / 2 - DOOR_HALF, HOUSE.h, -(HOUSE.w / 2 + DOOR_HALF) / 2, HOUSE.h / 2, HOUSE.z, Math.PI)
+  shell(HOUSE.w / 2 - DOOR_HALF, HOUSE.h, (HOUSE.w / 2 + DOOR_HALF) / 2, HOUSE.h / 2, HOUSE.z, Math.PI)
+  shell(DOOR_HALF * 2, HOUSE.h - 3.3, 0, (HOUSE.h + 3.3) / 2, HOUSE.z, Math.PI)
+  shell(DOOR_HALF * 2, FLOOR_Y, 0, FLOOR_Y / 2, HOUSE.z, Math.PI)
+  shell(HOUSE.d, HOUSE.h, -HOUSE.w / 2, HOUSE.h / 2, HOUSE.z + HOUSE.d / 2, -Math.PI / 2)
+  shell(HOUSE.d, HOUSE.h, HOUSE.w / 2, HOUSE.h / 2, HOUSE.z + HOUSE.d / 2, Math.PI / 2)
+  shell(HOUSE.w, HOUSE.h, 0, HOUSE.h / 2, HOUSE.z + HOUSE.d, 0)
+  // le plancher du rez-de-chaussée vu de dehors par la porte, et l'épaisseur du seuil
+  // ---------- l'intérieur de la maison, dans le même monde que le jardin ----------
+  const interior = buildInterior()
+  scene.add(interior.group)
+  interior.lights.forEach((l) => scene.add(l))
   const roofShape = new THREE.Shape()
   roofShape.moveTo(-HOUSE.d / 2 - 0.5, 0)
   roofShape.lineTo(HOUSE.d / 2 + 0.5, 0)
@@ -1184,6 +1203,7 @@ export function startGiverny(
     brickDark: new THREE.MeshBasicMaterial({ color: '#6e3a2c' }),
     porcelain: new THREE.MeshBasicMaterial({ color: '#eef2f8' }),
     dormer: new THREE.MeshBasicMaterial({ color: '#e0a29c' }),
+    doorInside: new THREE.MeshBasicMaterial({ color: '#4f86a8' }),
   }
   const plane = (w: number, h: number, x: number, y: number, z: number, m: THREE.Material) => {
     const g = new THREE.PlaneGeometry(w, h)
@@ -1206,8 +1226,25 @@ export function startGiverny(
     plane(0.07, wh - 0.1, wx, wy + wh / 2, HOUSE.z - 0.04, houseMats.frame) // petit bois
     for (const sd of [-1, 1]) plane(0.56, wh + 0.05, wx + sd * (ww / 2 + 0.3), wy + wh / 2, HOUSE.z - 0.05, houseMats.shutter)
   }
-  plane(1.5, 2.5, 0, 0.9 + 1.25, HOUSE.z - 0.03, houseMats.frame)
-  plane(1.3, 2.35, 0, 0.9 + 1.2, HOUSE.z - 0.04, houseMats.shutter) // porte verte
+  // la porte d'entrée verte : deux battants qui s'ouvrent vers l'intérieur quand on approche
+  for (const dx of [-0.72, 0.72]) plane(0.12, 2.5, dx, FLOOR_Y + 1.25, HOUSE.z - 0.03, houseMats.frame)
+  plane(1.56, 0.14, 0, FLOOR_Y + 2.45, HOUSE.z - 0.03, houseMats.frame)
+  box(1.5, FLOOR_Y, 0.45, 0, FLOOR_Y / 2, HOUSE.z + 0.08, houseMats.stone) // le seuil, au niveau du rez-de-chaussée
+  const outerLeaves: { pivot: THREE.Group; side: number }[] = []
+  for (const side of [-1, 1]) {
+    const pivot = new THREE.Group()
+    pivot.position.set(side * 0.66, 0, HOUSE.z - 0.02)
+    const g = new THREE.PlaneGeometry(0.66, 2.35)
+    houseGeos.push(g)
+    const front = new THREE.Mesh(g, houseMats.shutter)
+    front.rotation.y = Math.PI
+    front.position.set(-side * 0.33, FLOOR_Y + 1.2, -0.005)
+    const back = new THREE.Mesh(g, houseMats.doorInside) // côté maison : bleu, comme la porte de l'écran d'accueil
+    back.position.set(-side * 0.33, FLOOR_Y + 1.2, 0.005)
+    pivot.add(front, back)
+    scene.add(pivot)
+    outerLeaves.push({ pivot, side })
+  }
   for (let st = 0; st < 5; st++) box(3.1 - st * 0.08, 0.18 * (st + 1), 0.32, 0, 0.09 * (st + 1), HOUSE.z - 1.45 + st * 0.3, houseMats.stone)
   const boxR = (w: number, h: number, d: number, x: number, y: number, z: number, m: THREE.Material, rx = 0, rz = 0) => {
     const g = new THREE.BoxGeometry(w, h, d)
@@ -1332,8 +1369,9 @@ export function startGiverny(
     scene.add(grp)
   }
   cleanups.push(() => {
-    wall.geometry.dispose()
+    shellGeos.forEach((g) => g.dispose())
     wallMat.dispose()
+    interior.dispose()
     roofGeo.dispose()
     roofMat.dispose()
     houseGeos.forEach((g) => g.dispose())
@@ -1611,12 +1649,15 @@ export function startGiverny(
 
   // Peut-on se tenir ici ? (pas dans l'eau sauf sur le pont, pas dans les saules, pas dans les haies)
   const free = (x: number, z: number) => {
-    if (mode === 'interior') return interior ? interior.free(x, z) : true
+    // la maison : le perron, la porte, puis les pièces
+    if (Math.abs(x) < HOUSE.w / 2 + 0.6 && z > HOUSE.z - 1.7) {
+      if (z >= HOUSE.z - 0.15) return z < HOUSE.z + 0.45 ? Math.abs(x) < 0.6 : interior.free(x, z)
+      return Math.abs(x) < 1.4
+    }
     if (onBridge(x, z)) return true
     if (inPond(x, z, 0.35)) return false
     for (const w of WILLOWS) if ((x - w.x) ** 2 + (z - w.z) ** 2 < 0.45) return false
     if ((x + 3.9) ** 2 + (z - 20.5) ** 2 < 0.5 || (x - 4.1) ** 2 + (z - 14.5) ** 2 < 0.5) return false // troncs des ifs
-    if (Math.abs(x) < HOUSE.w / 2 + 0.6 && z > HOUSE.z - 0.9) return false // la maison et son perron
     return insideEdge(x, z, 0.97)
   }
   // sur le pont, on reste entre les rambardes
@@ -1645,27 +1686,22 @@ export function startGiverny(
     return best
   }
 
-  // ---------- intérieur de la maison ----------
-  let mode: GardenMode = 'garden'
-  let interior: Interior | null = null
+  // ---------- la maison ouverte : porte qui s'ouvre quand on approche, petit mot dans l'entrée ----------
   let lastSpot: GardenSpot = null
-  cleanups.push(() => interior?.dispose())
-  const GARDEN_SPAWN = { x: 0, z: 22.6, yaw: Math.PI } // en haut de l'allée, dos à la maison
-  const setMode = (m: GardenMode) => {
-    mode = m
+  let doorT = 1
+  const goToEntrance = () => {
     vel.set(0, 0)
-    if (m === 'interior') {
-      if (!interior) interior = buildInterior(opts.paintings?.() ?? [])
-      renderPass.scene = interior.scene
-      pos.set(interior.spawn.x, 0, interior.spawn.z)
-      yaw = interior.spawn.yaw
-    } else {
-      renderPass.scene = scene
-      pos.set(GARDEN_SPAWN.x, 0, GARDEN_SPAWN.z)
-      yaw = GARDEN_SPAWN.yaw
-    }
-    pitch = -0.06
-    eyeY = 1.6
+    pos.set(interior.spawn.x, 0, interior.spawn.z)
+    yaw = interior.spawn.yaw
+    pitch = -0.04
+    eyeY = FLOOR_Y + 1.6
+  }
+  goToEntrance()
+  /** hauteur du sol : 0 dans le jardin, montée du perron, rez-de-chaussée à 0,9 m dans la maison */
+  const floorAt = (x: number, z: number) => {
+    if (Math.abs(x) < HOUSE.w / 2 && z >= HOUSE.z - 0.2) return FLOOR_Y
+    if (Math.abs(x) < 1.6 && z > HOUSE.z - 1.6) return THREE.MathUtils.clamp(((z - (HOUSE.z - 1.6)) / 1.4) * FLOOR_Y, 0, FLOOR_Y)
+    return 0
   }
 
   // limiter à 30 images/s sur téléphone (moins de chauffe, batterie qui tient), et mesurer la fluidité
@@ -1765,28 +1801,23 @@ export function startGiverny(
     } else tryMove(vel.x * dt, vel.y * dt)
 
     // hauteur des yeux : monte et descend avec le tablier du pont
-    const wantEye = mode === 'garden' && onBridge(pos.x, pos.z) ? 1.25 + deckY(THREE.MathUtils.clamp(pos.z, BRIDGE_Z1, BRIDGE_Z0)) : 1.6
+    const wantEye = onBridge(pos.x, pos.z) ? 1.25 + deckY(THREE.MathUtils.clamp(pos.z, BRIDGE_Z1, BRIDGE_Z0)) : floorAt(pos.x, pos.z) + 1.6
     eyeY += (wantEye - eyeY) * (1 - Math.exp(-dt * 8))
     const sp = vel.length()
     const bob = sp > 0.1 ? Math.sin(t * 7) * 0.02 * Math.min(1, sp / WALK_SPEED) : 0
     camera.position.set(pos.x, eyeY + bob, pos.z)
     look.set(pos.x + Math.sin(yaw) * Math.cos(pitch), eyeY + bob + Math.sin(pitch), pos.z + Math.cos(yaw) * Math.cos(pitch))
     camera.lookAt(look)
-    // endroits où l'on peut entrer dans la maison (en haut du perron) ou en sortir (devant la porte)
-    const spot: GardenSpot =
-      mode === 'interior' ? (interior?.atFrontDoor(pos.x, pos.z) ? 'exit' : null) : Math.abs(pos.x) < 1.5 && pos.z > 23.9 ? 'enter' : null
+    // la porte s'ouvre quand on s'en approche (de dehors comme de dedans), se referme quand on s'éloigne
+    const nearDoor = Math.abs(pos.x) < 2.2 && Math.abs(pos.z - HOUSE.z) < 3.2
+    const doorTo = nearDoor ? 1 : 0
+    doorT += (doorTo - doorT) * (1 - Math.exp(-dt * 4))
+    interior.setDoor(doorT)
+    for (const { pivot, side } of outerLeaves) pivot.rotation.y = side * doorT * 1.6
+    const spot: GardenSpot = interior.atNote(pos.x, pos.z) ? 'note' : null
     if (spot !== lastSpot) {
       lastSpot = spot
       opts.onSpot?.(spot)
-    }
-    if (mode === 'interior') {
-      if (lastNear) {
-        lastNear = null
-        opts.onNear?.(null)
-      }
-      composer.render()
-      raf = requestAnimationFrame(loop)
-      return
     }
     mat.uniforms.uTime.value = t
     mirrorMat.uniforms.uTime.value = t
@@ -1859,7 +1890,8 @@ export function startGiverny(
       prev = performance.now()
     },
     lockPointer: () => lock(),
-    setMode,
+    setPaintings: (urls) => interior.setPaintings(urls),
+    goToEntrance,
     setStick: (x, y) => {
       stick.x = x
       stick.y = y

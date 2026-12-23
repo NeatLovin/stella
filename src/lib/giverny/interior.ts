@@ -1,4 +1,5 @@
 import * as THREE from 'three'
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 import { loadImage, monetize } from '../monetize'
 
 // L'intérieur de la maison de Monet, au rez-de-chaussée, dans le même repère que la maison du jardin
@@ -138,14 +139,17 @@ function printTexture(k: number) {
   return t
 }
 
-export function buildInterior(paintingUrls: string[] = []) {
+/** Hauteur du rez-de-chaussée : on monte le perron (0,9 m) pour entrer */
+export const FLOOR_Y = 0.9
+
+export function buildInterior() {
   seed = 7
-  const scene = new THREE.Scene()
-  scene.background = new THREE.Color('#e9e0cc')
-  scene.add(new THREE.AmbientLight('#ffffff', 1.55))
-  const sun = new THREE.DirectionalLight('#fff1d6', 1.4)
-  sun.position.set(-4, 6, -8) // la lumière entre par les fenêtres de la façade
-  scene.add(sun)
+  // tout l'intérieur dans un groupe posé dans le jardin, à la hauteur du rez-de-chaussée : un seul monde ouvert
+  const scene = new THREE.Group()
+  scene.position.y = FLOOR_Y
+  const lights = [new THREE.AmbientLight('#ffffff', 1.55), new THREE.DirectionalLight('#fff1d6', 1.4)]
+  lights[1].position.set(-4, 6, -8) // la lumière entre par les fenêtres de la façade
+  const dynamic = new Set<THREE.Object3D>() // ce qui ne doit pas être fusionné (tableaux, porte)
 
   const geos: THREE.BufferGeometry[] = []
   const mats: THREE.Material[] = []
@@ -366,20 +370,17 @@ export function buildInterior(paintingUrls: string[] = []) {
     for (const y of [0.9, 1.6, 2.3, 3.0]) box(1.25, 0.06, 0.06, wx, y, FRONT + 0.04, M.white)
   }
   // la porte d'entrée vue de l'intérieur : deux battants bleus vitrés (comme sur l'écran de la porte)
+  const doorLeaves: { pivot: THREE.Group; side: number }[] = []
   {
-    for (const dx of [-0.4, 0.4]) {
-      panel(0.78, 2.55, dx, 1.3, FRONT + 0.015, M.doorBlue, '+z')
-      panel(0.56, 1.2, dx, 1.85, FRONT + 0.03, M.glass, '+z')
-    }
+    // les battants eux-mêmes sont ceux de la porte du jardin (verts dehors, bleus dedans), qui s'ouvrent vers l'intérieur
     box(1.72, 0.1, 0.08, 0, 2.62, FRONT + 0.04, M.blueTrim)
     for (const dx of [-0.86, 0.86]) box(0.1, 2.6, 0.08, dx, 1.3, FRONT + 0.04, M.blueTrim)
-    for (const dx of [-0.12, 0.12]) cyl(0.035, 0.035, 0.05, dx, 1.2, FRONT + 0.08, M.brass, 8)
-    // le petit mot collé dessus
-    panel(0.42, 0.3, 0.38, 1.55, FRONT + 0.045, M.cloth, '+z').rotation.z = -0.05
+    // le petit mot collé dessus : sur le mur à côté de la porte (la porte, elle, reste ouverte)
+    panel(0.42, 0.3, 1.25, 1.6, FRONT + 0.02, M.cloth, '+z').rotation.z = -0.05
   }
 
   // ---------- les tableaux ----------
-  const frames: { mesh: THREE.Mesh; w: number; h: number; mat: THREE.MeshLambertMaterial }[] = []
+  const frames: { mesh: THREE.Mesh; w: number; h: number; mat: THREE.MeshLambertMaterial; rank: number }[] = []
   const painting = (w: number, h: number, x: number, y: number, z: number, facing: '+z' | '-z' | '+x' | '-x', kind: number, frame = M.gold) => {
     const along = facing === '+x' || facing === '-x' ? 'z' : 'x'
     const n = facing === '+z' ? 1 : facing === '-z' ? -1 : facing === '+x' ? 1 : -1
@@ -389,7 +390,15 @@ export function buildInterior(paintingUrls: string[] = []) {
     const off = 0.03 * n
     const m = lam({ map: fakePainting(kind) })
     const mesh = panel(w, h, along === 'x' ? x : x + off, y, along === 'z' ? z : z + off, m, facing)
-    frames.push({ mesh, w, h, mat: m as THREE.MeshLambertMaterial })
+    dynamic.add(mesh)
+    frames.push({ mesh, w, h, mat: m as THREE.MeshLambertMaterial, rank: w * h + 10 }) // les tableaux d'abord
+  }
+  /** estampe japonaise… qui deviendra une de nos photos s'il en reste */
+  const print = (w: number, h: number, x: number, y: number, z: number, facing: '+z' | '-z' | '+x' | '-x', k: number) => {
+    const m = lam({ map: printTexture(k) }) as THREE.MeshLambertMaterial
+    const mesh = panel(w, h, x, y, z, m, facing)
+    dynamic.add(mesh)
+    frames.push({ mesh, w, h, mat: m, rank: w * h })
   }
 
   // Salon-atelier : les murs couverts de tableaux, sur plusieurs rangées (comme chez Monet)
@@ -438,11 +447,11 @@ export function buildInterior(paintingUrls: string[] = []) {
     let k = 0
     for (const x of [-8.8, -4.3]) {
       box(0.58, 0.8, 0.04, x, 1.8, BACK - 0.02, M.frameDark)
-      panel(0.48, 0.7, x, 1.8, BACK - 0.045, lam({ map: printTexture(k++) }), '-z')
+      print(0.48, 0.7, x, 1.8, BACK - 0.045, '-z', k++)
     }
     for (const zz of [28.2, 29.3, 31.7, 32.8]) {
       box(0.04, 0.84, 0.62, PARTS[0] + 0.02, 1.9, zz, M.frameDark)
-      panel(0.52, 0.74, PARTS[0] + 0.045, 1.9, zz, lam({ map: printTexture(k++) }), '+x')
+      print(0.52, 0.74, PARTS[0] + 0.045, 1.9, zz, '+x', k++)
     }
   }
 
@@ -455,9 +464,9 @@ export function buildInterior(paintingUrls: string[] = []) {
     let k = 3
     for (const zz of [28.3, 29.4, 31.6, 32.7]) {
       box(0.04, 0.84, 0.62, PARTS[1] + 0.02, 1.9, zz, M.frameDark)
-      panel(0.52, 0.74, PARTS[1] + 0.045, 1.9, zz, lam({ map: printTexture(k++) }), '+x')
+      print(0.52, 0.74, PARTS[1] + 0.045, 1.9, zz, '+x', k++)
       box(0.04, 0.84, 0.62, PARTS[2] - 0.02, 1.9, zz, M.frameDark)
-      panel(0.52, 0.74, PARTS[2] - 0.045, 1.9, zz, lam({ map: printTexture(k++) }), '-x')
+      print(0.52, 0.74, PARTS[2] - 0.045, 1.9, zz, '-x', k++)
     }
   }
 
@@ -498,9 +507,9 @@ export function buildInterior(paintingUrls: string[] = []) {
     for (const zz of [27.6, 28.6, 32.4, 33.4]) {
       for (const [x, n, f] of [[PARTS[2] + 0.02, 0.045, '+x'], [PARTS[3] - 0.02, -0.045, '-x']] as const) {
         box(0.04, 0.7, 0.52, x, 2.3, zz, M.frameDark)
-        panel(0.44, 0.62, x + n, 2.3, zz, lam({ map: printTexture(k++) }), f)
+        print(0.44, 0.62, x + n, 2.3, zz, f, k++)
         box(0.04, 0.7, 0.52, x, 1.45, zz, M.frameDark)
-        panel(0.44, 0.62, x + n, 1.45, zz, lam({ map: printTexture(k++) }), f)
+        print(0.44, 0.62, x + n, 1.45, zz, f, k++)
       }
     }
   }
@@ -523,43 +532,87 @@ export function buildInterior(paintingUrls: string[] = []) {
     for (let i = 0; i < 5; i++) cyl(0.08 + (i % 2) * 0.03, 0.06, 0.18, 12.0 + i * 0.35, 0.92, 30.0, i % 2 ? M.copper : M.porcelain, 12)
   }
 
-  // ---------- nos photos repeintes à la Monet, dans les cadres de l'atelier ----------
+  // ---------- nos photos repeintes à la Monet, à la place des tableaux (et des estampes s'il en reste) ----------
   let cancelled = false
-  if (paintingUrls.length) {
-    const order = frames.slice().sort((a, b) => b.w * b.h - a.w * a.h) // les plus grands cadres d'abord
-    paintingUrls.forEach((url, i) => {
-      const f = order[i % order.length]
-      if (i >= order.length) return
-      loadImage(url)
+  let generation = 0
+  /** urls dans l'ordre d'importance : les plus grands cadres reçoivent les premières */
+  const setPaintings = (urls: string[]) => {
+    const gen = ++generation
+    const order = frames.slice().sort((a, b) => b.rank - a.rank)
+    const jobs = urls.slice(0, order.length).map((url, i) => ({ url, f: order[i], i }))
+    // une à une, avec une pause entre chaque, pour ne pas figer le téléphone
+    const next = () => {
+      const job = jobs.shift()
+      if (!job || cancelled || gen !== generation) return
+      loadImage(job.url)
         .then((img) => {
-          if (cancelled) return
-          const canvas = monetize(img, Math.round(f.w * 300), Math.round(f.h * 300), i + 1)
+          if (cancelled || gen !== generation) return
+          const px = job.f.w > 0.9 ? 280 : 220
+          const canvas = monetize(img, Math.round(job.f.w * px), Math.round(job.f.h * px), job.i + 1)
           const t = new THREE.CanvasTexture(canvas)
           t.colorSpace = THREE.SRGBColorSpace
-          f.mat.map?.dispose()
-          f.mat.map = t
-          f.mat.needsUpdate = true
+          job.f.mat.map?.dispose()
+          job.f.mat.map = t
+          job.f.mat.needsUpdate = true
           texs.push(t)
         })
         .catch(() => {})
-    })
+        .finally(() => window.setTimeout(next, 60))
+    }
+    next()
+  }
+
+  // ---------- moins d'appels de dessin : on fusionne tout ce qui partage une même matière ----------
+  {
+    const byMat = new Map<THREE.Material, THREE.Mesh[]>()
+    for (const o of scene.children.slice()) {
+      if (!(o instanceof THREE.Mesh) || dynamic.has(o)) continue
+      const m = o.material as THREE.Material
+      if (!byMat.has(m)) byMat.set(m, [])
+      byMat.get(m)!.push(o)
+    }
+    for (const [m, list] of byMat) {
+      if (list.length < 2) continue
+      const parts = list.map((me) => {
+        me.updateMatrix()
+        const g = me.geometry.index ? me.geometry.toNonIndexed() : me.geometry.clone()
+        for (const k of Object.keys(g.attributes)) if (!['position', 'normal', 'uv'].includes(k)) g.deleteAttribute(k)
+        return g.applyMatrix4(me.matrix)
+      })
+      const merged = mergeGeometries(parts, false)
+      parts.forEach((g) => g.dispose())
+      if (!merged) continue
+      geos.push(merged)
+      list.forEach((me) => scene.remove(me))
+      scene.add(new THREE.Mesh(merged, m))
+    }
   }
 
   // ---------- déplacements : murs, passages, meubles ----------
   const free = (x: number, z: number) => {
     const m = 0.3
+    if (Math.abs(x) < 0.62 && z < FRONT + m + 0.05) return true // la porte d'entrée
     if (x < LEFT + m || x > RIGHT - m || z < FRONT + m || z > BACK - m) return false
     for (const p of PARTS) if (Math.abs(x - p) < m && Math.abs(z - DOOR_Z) > DOOR_W / 2 - 0.2) return false
     for (const [x0, z0, x1, z1] of solid) if (x > x0 && x < x1 && z > z0 && z < z1) return false
     return true
   }
 
+  let doorT = 1
   return {
-    scene,
+    group: scene,
+    lights,
     free,
-    spawn: { x: 0, z: FRONT + 1.4, yaw: 0 },
-    /** devant la porte d'entrée (pour sortir dans le jardin) */
-    atFrontDoor: (x: number, z: number) => Math.abs(x) < 1.3 && z < FRONT + 1.3,
+    setPaintings,
+    /** dans l'entrée, face à la porte ouverte sur le jardin */
+    spawn: { x: 0, z: FRONT + 2.4, yaw: Math.PI },
+    /** près du petit mot collé à côté de la porte */
+    atNote: (x: number, z: number) => Math.abs(x - 0.9) < 1.4 && z > FRONT && z < FRONT + 1.6,
+    /** ouverture de la porte d'entrée : 0 fermée, 1 grande ouverte */
+    setDoor: (t: number) => {
+      doorT = t
+      for (const { pivot, side } of doorLeaves) pivot.rotation.y = side * doorT * 1.75
+    },
     dispose: () => {
       cancelled = true
       geos.forEach((g) => g.dispose())
