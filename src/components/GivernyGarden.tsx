@@ -8,7 +8,7 @@ import { useSpotifyLoop } from '../hooks/useSpotifyLoop'
 import { api } from '../lib/api'
 import { FLOWERS, isBloomed, isSecretDate, type FlowerId } from '../lib/flowers'
 import { loadImage, monetize } from '../lib/monetize'
-import type { GivernyHandle } from '../lib/giverny/scene'
+import type { GardenSpot, GivernyHandle } from '../lib/giverny/scene'
 import { GlaieulFlower } from './GlaieulFlower'
 import { IconFlower } from './icons'
 import { LilyEgg } from './LilyEgg'
@@ -16,6 +16,14 @@ import { LoveRose } from './LoveRose'
 import { NympheaFlower } from './NympheaFlower'
 
 const fmtDay = new Intl.DateTimeFormat('fr-CH', { day: 'numeric', month: 'long' })
+
+function shuffle<T>(a: T[]): T[] {
+  for (let i = a.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1))
+    ;[a[i], a[j]] = [a[j], a[i]]
+  }
+  return a
+}
 
 // Nombre de fois qu'on est sorti dans le jardin, sur cet appareil (porte et mode d'emploi : seulement au début)
 const VISITS_KEY = 'stella.gardenVisits'
@@ -114,7 +122,27 @@ function Garden({ onClose }: { onClose: () => void }) {
   const [hint, setHint] = useState(false)
   const desktop = large() && !touch()
   // porte de la maison → ouverture → jardin
-  const [phase, setPhase] = useState<'door' | 'opening' | 'garden'>('door')
+  const [phase, setPhase] = useState<'door' | 'opening' | 'garden' | 'interior'>('door')
+  const [spot, setSpot] = useState<GardenSpot>(null)
+  const [fade, setFade] = useState(false)
+  const [houseHint, setHouseHint] = useState(false)
+  // nos photos du mur « Nous », pour les cadres du salon-atelier
+  const photoUrls = useRef<string[]>([])
+  useEffect(() => {
+    let cancelled = false
+    api
+      .getPhotos()
+      .then(async (photos) => {
+        const paths = shuffle([...new Set(photos.map((p) => p.image_path))]).slice(0, 12)
+        if (!paths.length) return
+        const urls = await api.imageUrls(paths)
+        if (!cancelled) photoUrls.current = paths.map((p) => urls[p]).filter(Boolean)
+      })
+      .catch(() => {})
+    return () => {
+      cancelled = true
+    }
+  }, [])
   const [wantIn, setWantIn] = useState(false)
   const [visits] = useState(readVisits) // visites précédentes, à l'ouverture
   // « Nos fleurs » dans le jardin (la collection n'a plus de bouton sur l'accueil à partir du 24 décembre)
@@ -145,6 +173,40 @@ function Garden({ onClose }: { onClose: () => void }) {
     setShowFlowers(on)
     garden.current?.setPaused(on)
   }
+  // Passer d'un monde à l'autre derrière un court fondu
+  const crossfade = (then: () => void) => {
+    setFade(true)
+    window.setTimeout(() => {
+      then()
+      window.setTimeout(() => setFade(false), 60)
+    }, 320)
+  }
+  // Visiter la maison : depuis l'écran de la porte, ou en montant le perron dans le jardin
+  const enterHouse = (fromDoor: boolean) => {
+    if (!ready) return
+    if (fromDoor) {
+      if (desktop && document.fullscreenEnabled && !document.fullscreenElement)
+        document.documentElement.requestFullscreen({ navigationUI: 'hide' }).catch(() => {})
+      garden.current?.lockPointer()
+      music.start()
+    }
+    crossfade(() => {
+      garden.current?.setMode('interior')
+      garden.current?.setPaused(false)
+      setPhase('interior')
+      setHouseHint(true)
+    })
+  }
+  // Ressortir par la porte d'entrée : on retrouve le mot sur la porte, puis le jardin
+  const leaveHouse = () => {
+    garden.current?.setPaused(true)
+    setPhase('door')
+  }
+  useEffect(() => {
+    if (!houseHint) return
+    const t = window.setTimeout(() => setHouseHint(false), 7000)
+    return () => clearTimeout(t)
+  }, [houseHint])
   // Sortir de la maison : la porte s'ouvre, le jardin reprend vie, la musique commence
   const enter = () => {
     if (phase !== 'door') return
@@ -153,6 +215,7 @@ function Garden({ onClose }: { onClose: () => void }) {
       music.start()
       return
     }
+    garden.current?.setMode('garden')
     garden.current?.setPaused(false)
     // ordinateur : plein écran dès qu'on ouvre la porte (il faut le demander pendant le clic ou l'appui de touche)
     if (desktop && document.fullscreenEnabled && !document.fullscreenElement)
@@ -163,6 +226,7 @@ function Garden({ onClose }: { onClose: () => void }) {
   }
   useEffect(() => {
     if (wantIn && ready && phase === 'door') {
+      garden.current?.setMode('garden')
       garden.current?.setPaused(false)
       setPhase('opening')
     }
@@ -182,8 +246,8 @@ function Garden({ onClose }: { onClose: () => void }) {
     return () => clearTimeout(t)
   }, [hint])
 
-  const keysRef = useRef({ openIt, enter, toggle: music.toggle, phase, toggleFlowers, showFlowers })
-  keysRef.current = { openIt, enter, toggle: music.toggle, phase, toggleFlowers, showFlowers }
+  const keysRef = useRef({ openIt, enter, toggle: music.toggle, phase, toggleFlowers, showFlowers, spot, enterHouse, leaveHouse })
+  keysRef.current = { openIt, enter, toggle: music.toggle, phase, toggleFlowers, showFlowers, spot, enterHouse, leaveHouse }
   useEffect(() => {
     // ordinateur : E ou Entrée pour sortir de la maison, puis pour ouvrir la fleur devant soi ; M pour la musique
     const onKey = (e: KeyboardEvent) => {
@@ -193,7 +257,12 @@ function Garden({ onClose }: { onClose: () => void }) {
       if (e.code !== 'KeyE' && e.code !== 'Enter') return
       if (k.showFlowers) return
       if (k.phase === 'door') k.enter()
-      else if (k.phase === 'garden') k.openIt()
+      else if (k.phase === 'interior') {
+        if (k.spot === 'exit') k.leaveHouse()
+      } else if (k.phase === 'garden') {
+        if (k.spot === 'enter') k.enterHouse(false)
+        else k.openIt()
+      }
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
@@ -208,6 +277,8 @@ function Garden({ onClose }: { onClose: () => void }) {
         handle = startGiverny(canvas.current, {
           stations: FLOWERS.map((f) => ({ id: f.id, bloomed: isBloomed(f) })),
           onNear: setNear,
+          onSpot: setSpot,
+          paintings: () => photoUrls.current,
         })
         garden.current = handle
         if (!handle) return setFailed(true)
@@ -239,7 +310,7 @@ function Garden({ onClose }: { onClose: () => void }) {
       {failed && phase !== 'door' && <p className="absolute inset-x-0 top-1/3 px-6 text-center text-night">Le jardin n’a pas pu s’ouvrir sur cet appareil.</p>}
 
       <AnimatePresence>
-        {phase !== 'garden' && (
+        {(phase === 'door' || phase === 'opening') && (
           <HouseDoor
             key="door"
             opening={phase === 'opening'}
@@ -248,6 +319,7 @@ function Garden({ onClose }: { onClose: () => void }) {
             desktop={desktop}
             returning={visits > 0}
             onEnter={enter}
+            onVisit={() => enterHouse(true)}
           />
         )}
       </AnimatePresence>
@@ -357,6 +429,40 @@ function Garden({ onClose }: { onClose: () => void }) {
         )}
       </AnimatePresence>
 
+      <AnimatePresence>
+        {((phase === 'garden' && spot === 'enter') || (phase === 'interior' && spot === 'exit')) && !openFlower && (
+          <motion.div
+            key={spot}
+            className="pointer-events-none absolute inset-x-0 bottom-[calc(max(1.25rem,env(safe-area-inset-bottom))+9rem)] z-20 flex justify-center px-6"
+            initial={{ opacity: 0, y: 10 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: 10 }}
+          >
+            <button
+              type="button"
+              onClick={() => (spot === 'enter' ? enterHouse(false) : leaveHouse())}
+              className="pointer-events-auto rounded-full bg-night/55 px-5 py-3 text-starlight shadow-[0_0_30px_rgba(46,91,255,.45)] ring-1 ring-electric/50 backdrop-blur"
+            >
+              <span className="font-display text-lg italic">{spot === 'enter' ? 'Entrer dans la maison' : 'Sortir dans le jardin'}</span>
+              <span className="ml-2 text-xs text-mist">{desktop ? '· E' : '· toucher'}</span>
+            </button>
+          </motion.div>
+        )}
+      </AnimatePresence>
+      <AnimatePresence>
+        {houseHint && phase === 'interior' && (
+          <motion.p
+            className="pointer-events-none absolute inset-x-6 top-24 z-20 mx-auto max-w-sm rounded-2xl bg-night/50 px-4 py-3 text-center text-sm leading-relaxed text-starlight backdrop-blur"
+            initial={{ opacity: 0, y: -8 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0 }}
+          >
+            Bienvenue chez Monet ✦ Visite les pièces (le salon-atelier est tout au bout à gauche), puis ressors par la porte d’entrée.
+          </motion.p>
+        )}
+      </AnimatePresence>
+      <div className="pointer-events-none absolute inset-0 z-40 bg-night transition-opacity duration-300" style={{ opacity: fade ? 1 : 0 }} />
+
       <FlowersSheet
         open={showFlowers}
         onClose={() => toggleFlowers(false)}
@@ -370,7 +476,7 @@ function Garden({ onClose }: { onClose: () => void }) {
       <LilyEgg open={openFlower === 'lys'} onClose={closeFlower} />
       <NympheaFlower open={openFlower === 'nymphea'} onClose={closeFlower} />
 
-      {phase === 'garden' && !desktop && (
+      {(phase === 'garden' || phase === 'interior') && !desktop && (
         <div className="pointer-events-none absolute inset-x-0 bottom-0 flex items-end px-5 pb-[max(1.25rem,env(safe-area-inset-bottom))]">
           <Joystick
             onChange={(x, y) => {
@@ -460,6 +566,7 @@ function HouseDoor({
   desktop,
   returning,
   onEnter,
+  onVisit,
 }: {
   opening: boolean
   ready: boolean
@@ -467,6 +574,7 @@ function HouseDoor({
   desktop: boolean
   returning: boolean
   onEnter: () => void
+  onVisit: () => void
 }) {
   // déjà venue : le mot est replié (on peut le relire) et un grand bouton permet de sortir tout de suite
   const [unfolded, setUnfolded] = useState(!returning)
@@ -562,6 +670,18 @@ function HouseDoor({
             ? 'Appuie sur E pour sortir dans le jardin ✦'
             : 'Touche l’écran pour sortir dans le jardin ✦'}
       </p>
+      )}
+      {ready && !waiting && !opening && (
+        <button
+          type="button"
+          onClick={(e) => {
+            e.stopPropagation()
+            onVisit()
+          }}
+          className="mt-3 text-sm text-night/75 underline decoration-night/30 underline-offset-4 hover:text-night"
+        >
+          ou visiter d’abord la maison de Monet
+        </button>
       )}
     </motion.div>
   )

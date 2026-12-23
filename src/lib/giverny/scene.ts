@@ -7,7 +7,11 @@ import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer
 import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js'
 import { ShaderPass } from 'three/examples/jsm/postprocessing/ShaderPass.js'
 import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js'
+import { buildInterior, type Interior } from './interior'
 import { createBrushAtlas, type BrushId } from './brushes'
+
+export type GardenSpot = 'enter' | 'exit' | null
+export type GardenMode = 'garden' | 'interior'
 
 export type GivernyHandle = {
   stop: () => void
@@ -18,6 +22,8 @@ export type GivernyHandle = {
   setPaused: (on: boolean) => void
   /** capture la souris (à appeler pendant un clic ou un appui de touche) */
   lockPointer: () => void
+  /** passer du jardin à l'intérieur de la maison (et inversement), au bon endroit */
+  setMode: (m: GardenMode) => void
 }
 
 /** Les fleurs de « Nos fleurs », cachées dans le jardin */
@@ -91,6 +97,45 @@ class Strokes {
     }
     return out
   }
+  /**
+   * Découpe en zones de `cell` mètres, chacune avec sa sphère englobante : three.js ne dessine
+   * que les zones dans le champ de vision (au lieu de toutes les touches, même celles derrière soi).
+   */
+  chunks(material: THREE.Material, cell = 12) {
+    const buckets = new Map<string, number[]>()
+    for (let i = 0; i < this.count; i++) {
+      const k = `${Math.floor(this.pos[i * 3] / cell)},${Math.floor(this.pos[i * 3 + 2] / cell)}`
+      let b = buckets.get(k)
+      if (!b) buckets.set(k, (b = []))
+      b.push(i)
+    }
+    const group = new THREE.Group()
+    const disposers: (() => void)[] = []
+    for (const idx of buckets.values()) {
+      const part = new Strokes(this.atlas, 1)
+      let x0 = Infinity, y0 = Infinity, z0 = Infinity, x1 = -Infinity, y1 = -Infinity, z1 = -Infinity, big = 0
+      for (const i of idx) {
+        const x = this.pos[i * 3], y = this.pos[i * 3 + 1], z = this.pos[i * 3 + 2]
+        part.pos.push(x, y, z)
+        part.size.push(this.size[i * 2], this.size[i * 2 + 1])
+        part.rot.push(this.rot[i])
+        part.color.push(this.color[i * 3], this.color[i * 3 + 1], this.color[i * 3 + 2])
+        part.uv.push(this.uv[i * 4], this.uv[i * 4 + 1], this.uv[i * 4 + 2], this.uv[i * 4 + 3])
+        part.extra.push(this.extra[i * 3], this.extra[i * 3 + 1], this.extra[i * 3 + 2])
+        x0 = Math.min(x0, x); y0 = Math.min(y0, y); z0 = Math.min(z0, z)
+        x1 = Math.max(x1, x); y1 = Math.max(y1, y); z1 = Math.max(z1, z)
+        big = Math.max(big, this.size[i * 2], this.size[i * 2 + 1], this.extra[i * 3 + 1])
+      }
+      const { mesh, dispose } = part.mesh(material)
+      const c = new THREE.Vector3((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2)
+      const r = Math.hypot(x1 - x0, y1 - y0, z1 - z0) / 2 + big + 0.6 // + taille des touches et vent
+      mesh.geometry.boundingSphere = new THREE.Sphere(c, r)
+      mesh.frustumCulled = true
+      group.add(mesh)
+      disposers.push(dispose)
+    }
+    return { group, dispose: () => disposers.forEach((d) => d()), parts: buckets.size }
+  }
   mesh(material: THREE.Material) {
     const plane = new THREE.PlaneGeometry(1, 1)
     const g = new THREE.InstancedBufferGeometry()
@@ -128,8 +173,10 @@ function strokeMaterial(tex: THREE.Texture, fogColor: THREE.Color, mirror = fals
       void main() {
         vec3 p = aPos;
         float sw = aExtra.y;
-        p.x += sin(uTime * 0.9 + aExtra.z + p.z * 0.3) * sw;
-        p.z += cos(uTime * 0.7 + aExtra.z) * sw * 0.6;
+        // rafales de vent qui traversent le jardin en vagues
+        float gust = 0.55 + 0.9 * max(0.0, sin(uTime * 0.55 - p.x * 0.12 - p.z * 0.08));
+        p.x += sin(uTime * 0.9 + aExtra.z + p.z * 0.3) * sw * gust;
+        p.z += cos(uTime * 0.7 + aExtra.z) * sw * 0.6 * gust;
         // Reflet dans le bassin : le jardin retourné sous l'eau
         if (uMirror > 0.5) p.y = -p.y;
         float c = cos(aRot), s = sin(aRot);
@@ -901,6 +948,46 @@ function buildGarden(S: Strokes, density: number, stations: StationState[]) {
     S.add(v(x, 0.02, z), 0.2, 0.07, (r() - 0.5) * 0.5, col(['#efe0c4', '#f3d9b8', '#e6d3c9', '#c9b3d0', '#b7a8d6'][Math.floor(r() * 5)]), 'stroke', MODE_FLAT)
   }
 
+  // ---------- Ombres et lumière : ombres bleutées sous les arbres, taches de soleil (comme Monet les peignait) ----------
+  const shade = (cx: number, cz: number, rad: number, n: number, onPath = false) => {
+    for (let k = 0; k < n; k++) {
+      const a = r() * Math.PI * 2
+      const d = Math.sqrt(r()) * rad
+      const x = cx + Math.cos(a) * d + rad * 0.25 // décalée par le soleil
+      const z = cz + Math.sin(a) * d * 0.8 + rad * 0.15
+      if (inPond(x, z, 0.1)) continue
+      const path = onPath || (Math.abs(x) < 1.3 && z > -4.5 && z < 25)
+      S.add(
+        v(x, 0.018 + r() * 0.01, z),
+        0.34,
+        0.12,
+        r() * 6,
+        col(path ? ['#9a8fc8', '#8a86c0', '#a49acc'][k % 3] : ['#2c4a3e', '#2f4a5a', '#3a5a4a', '#33465e'][k % 4]),
+        'stroke',
+        MODE_FLAT,
+      )
+    }
+  }
+  for (const w of WILLOWS) shade(w.x, w.z, 3.2, N(420))
+  shade(-3.9, 20.5, 3.2, N(380))
+  shade(4.1, 14.5, 3.2, N(380))
+  shade(18.2, 23.5, 2.1, N(200))
+  for (const [fx, fz] of [[-9.1, 3], [-14.1, 11], [-6.6, 17], [9.1, 6], [14.1, 15], [6.6, 0.5], [-11.6, -1], [11.6, 20]]) shade(fx, fz, 1.4, N(110))
+  for (let i = 0; i < 12; i++) shade(0.3, -2.2 + i * 2.3, 1.0, N(60), true) // sous les arceaux de l'allée
+  // pied des grands arbres du pourtour : bande d'ombre
+  for (let k = 0; k < N(5000); k++) {
+    const [x, z] = edgeAtU(r(), 0.93 + r() * 0.12)
+    if (behindHouse(x, z) || inPond(x, z, 0.2)) continue
+    S.add(v(x, 0.016, z), 0.4, 0.14, r() * 6, col(['#2c4a3e', '#2f4a5a', '#33465e'][k % 3]), 'stroke', MODE_FLAT)
+  }
+  // taches de soleil sur les pelouses et le gravier
+  for (let k = 0; k < N(2600); k++) {
+    const [x, z] = edgePoint(r() * Math.PI * 2, Math.sqrt(r()) * 0.9)
+    if (inPond(x, z, 0.3) || (Math.abs(x) < 16.6 && z > 24.5)) continue
+    const path = Math.abs(x) < 1.3 && z > -4.5 && z < 25
+    S.add(v(x, 0.022, z), 0.22, 0.08, r() * 6, col(path ? ['#fff4d6', '#fbe9c0'][k % 2] : ['#d8e08a', '#e6dc8a', '#c8d878', '#f0e6a0'][k % 4]), 'stroke', MODE_FLAT)
+  }
+
   // ---------- Les fleurs bleues de Sarah, cachées dans le jardin ----------
   const BLUE = ['#2e5bff', '#4f7bff', '#7da2ff', '#1f3fd8', '#a9c0ff']
   const STEM = ['#3f7a3a', '#5a8a44', '#2f6040']
@@ -1021,7 +1108,14 @@ function hasWebGL() {
 
 export function startGiverny(
   canvas: HTMLCanvasElement,
-  opts: { onProgress?: (s: number) => void; stations?: StationState[]; onNear?: (id: StationId | null) => void } = {},
+  opts: {
+    onProgress?: (s: number) => void
+    stations?: StationState[]
+    onNear?: (id: StationId | null) => void
+    onSpot?: (spot: GardenSpot) => void
+    /** nos photos (liens signés) : repeintes à la Monet dans les cadres de l'atelier (lues à la première visite) */
+    paintings?: () => string[]
+  } = {},
 ): GivernyHandle | null {
   if (!hasWebGL()) return null
   let disposed = false
@@ -1044,9 +1138,9 @@ export function startGiverny(
   const S = new Strokes(atlas.uv, density)
   const stations = opts.stations ?? []
   buildGarden(S, density, stations)
-  const strokes = S.mesh(mat)
-  if (import.meta.env.VITE_DEMO) console.info('giverny strokes', S.count)
-  scene.add(strokes.mesh)
+  const strokes = S.chunks(mat)
+  if (import.meta.env.VITE_DEMO) console.info('giverny strokes', S.count, 'zones', strokes.parts)
+  scene.add(strokes.group)
   // Reflet du jardin dans le bassin (même touches, retournées sous l'eau)
   const mirrorMat = strokeMaterial(atlas.texture, fog, true)
   // seulement ce qui est assez près et assez haut pour se refléter : deux fois moins de travail pour le téléphone
@@ -1333,8 +1427,13 @@ export function startGiverny(
   const composer = new EffectComposer(renderer)
   // Rendu en pleine résolution, puis filtre « huile »
   const paintRatio = () => renderer.getPixelRatio()
+  // résolution adaptative : si le téléphone peine, on baisse un peu la résolution (le filtre « huile » la cache bien)
+  const maxRatio = Math.min(window.devicePixelRatio || 1, 2)
+  const minRatio = large ? 1 : 0.75
+  let ratio = maxRatio
   composer.setPixelRatio(paintRatio())
-  composer.addPass(new RenderPass(scene, camera))
+  const renderPass = new RenderPass(scene, camera)
+  composer.addPass(renderPass)
   const kuwahara = new ShaderPass(KuwaharaShader)
   composer.addPass(kuwahara)
   const canvasPass = new ShaderPass(CanvasShader)
@@ -1512,6 +1611,7 @@ export function startGiverny(
 
   // Peut-on se tenir ici ? (pas dans l'eau sauf sur le pont, pas dans les saules, pas dans les haies)
   const free = (x: number, z: number) => {
+    if (mode === 'interior') return interior ? interior.free(x, z) : true
     if (onBridge(x, z)) return true
     if (inPond(x, z, 0.35)) return false
     for (const w of WILLOWS) if ((x - w.x) ** 2 + (z - w.z) ** 2 < 0.45) return false
@@ -1545,17 +1645,79 @@ export function startGiverny(
     return best
   }
 
+  // ---------- intérieur de la maison ----------
+  let mode: GardenMode = 'garden'
+  let interior: Interior | null = null
+  let lastSpot: GardenSpot = null
+  cleanups.push(() => interior?.dispose())
+  const GARDEN_SPAWN = { x: 0, z: 22.6, yaw: Math.PI } // en haut de l'allée, dos à la maison
+  const setMode = (m: GardenMode) => {
+    mode = m
+    vel.set(0, 0)
+    if (m === 'interior') {
+      if (!interior) interior = buildInterior(opts.paintings?.() ?? [])
+      renderPass.scene = interior.scene
+      pos.set(interior.spawn.x, 0, interior.spawn.z)
+      yaw = interior.spawn.yaw
+    } else {
+      renderPass.scene = scene
+      pos.set(GARDEN_SPAWN.x, 0, GARDEN_SPAWN.z)
+      yaw = GARDEN_SPAWN.yaw
+    }
+    pitch = -0.06
+    eyeY = 1.6
+  }
+
+  // limiter à 30 images/s sur téléphone (moins de chauffe, batterie qui tient), et mesurer la fluidité
+  const frameMin = large ? 0 : 31
+  let lastFrame = 0
+  let acc = 0
+  let accN = 0
+  let goodWindows = 0
+  const targetMs = large ? 17 : 34
+  const adapt = (interval: number) => {
+    acc += interval
+    accN++
+    if (acc < 2000) return
+    const avg = acc / accN
+    acc = 0
+    accN = 0
+    let next = ratio
+    if (avg > targetMs * 1.35 && ratio > minRatio) {
+      next = Math.max(minRatio, ratio - 0.2)
+      goodWindows = 0
+    } else if (avg < targetMs * 1.08) {
+      if (++goodWindows >= 3 && ratio < maxRatio) {
+        next = Math.min(maxRatio, ratio + 0.1)
+        goodWindows = 0
+      }
+    } else goodWindows = 0
+    if (next !== ratio) {
+      ratio = next
+      renderer.setPixelRatio(ratio)
+      composer.setPixelRatio(ratio)
+      fit()
+    }
+  }
+
   let lastNear: StationId | null = null
   const loop = (now: number) => {
     if (disposed) return
     // le premier horodatage d'animation peut précéder performance.now() : jamais de pas nul ou négatif
-    const dt = THREE.MathUtils.clamp((now - prev) / 1000, 0.001, 0.05)
-    prev = now
+    const dt = THREE.MathUtils.clamp((now - prev) / 1000, 0.001, 0.07)
     const t = (now - t0) / 1000
     if (paused) {
+      prev = now
       raf = requestAnimationFrame(loop)
       return
     }
+    if (frameMin && now - lastFrame < frameMin) {
+      raf = requestAnimationFrame(loop)
+      return
+    }
+    prev = now
+    if (lastFrame) adapt(now - lastFrame)
+    lastFrame = now
 
     // entrées : joystick + clavier (ZQSD / WASD / flèches)
     const kf = (keys.has('ArrowUp') || keys.has('KeyW') || keys.has('KeyZ') ? 1 : 0) - (keys.has('ArrowDown') || keys.has('KeyS') ? 1 : 0)
@@ -1603,13 +1765,29 @@ export function startGiverny(
     } else tryMove(vel.x * dt, vel.y * dt)
 
     // hauteur des yeux : monte et descend avec le tablier du pont
-    const wantEye = onBridge(pos.x, pos.z) ? 1.25 + deckY(THREE.MathUtils.clamp(pos.z, BRIDGE_Z1, BRIDGE_Z0)) : 1.6
+    const wantEye = mode === 'garden' && onBridge(pos.x, pos.z) ? 1.25 + deckY(THREE.MathUtils.clamp(pos.z, BRIDGE_Z1, BRIDGE_Z0)) : 1.6
     eyeY += (wantEye - eyeY) * (1 - Math.exp(-dt * 8))
     const sp = vel.length()
     const bob = sp > 0.1 ? Math.sin(t * 7) * 0.02 * Math.min(1, sp / WALK_SPEED) : 0
     camera.position.set(pos.x, eyeY + bob, pos.z)
     look.set(pos.x + Math.sin(yaw) * Math.cos(pitch), eyeY + bob + Math.sin(pitch), pos.z + Math.cos(yaw) * Math.cos(pitch))
     camera.lookAt(look)
+    // endroits où l'on peut entrer dans la maison (en haut du perron) ou en sortir (devant la porte)
+    const spot: GardenSpot =
+      mode === 'interior' ? (interior?.atFrontDoor(pos.x, pos.z) ? 'exit' : null) : Math.abs(pos.x) < 1.5 && pos.z > 23.9 ? 'enter' : null
+    if (spot !== lastSpot) {
+      lastSpot = spot
+      opts.onSpot?.(spot)
+    }
+    if (mode === 'interior') {
+      if (lastNear) {
+        lastNear = null
+        opts.onNear?.(null)
+      }
+      composer.render()
+      raf = requestAnimationFrame(loop)
+      return
+    }
     mat.uniforms.uTime.value = t
     mirrorMat.uniforms.uTime.value = t
     grassMat.uniforms.uTime.value = t
@@ -1681,6 +1859,7 @@ export function startGiverny(
       prev = performance.now()
     },
     lockPointer: () => lock(),
+    setMode,
     setStick: (x, y) => {
       stick.x = x
       stick.y = y
