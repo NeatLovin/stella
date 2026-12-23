@@ -1,4 +1,4 @@
-// Le lys bleu : fleur de la collection qui éclot pour les 6 mois (30 janvier), dans « Nos fleurs ».
+// Le lys bleu : fleur de la collection qui éclot le jour de Noël (25 décembre), dans « Nos fleurs » et dans le jardin.
 import { AnimatePresence, motion } from 'motion/react'
 import { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'

@@ -18,7 +18,7 @@ export interface Flower {
 export const FLOWERS: Flower[] = [
   { id: 'jetaime', name: 'La fleur « je t’aime »', blurb: '22 186 « je t’aime », dans 117 langues', emoji: '🌹', tint: 'hue-rotate(225deg) saturate(1.6)', since: null },
   { id: 'glaieul', name: 'Le glaïeul', blurb: 'Ta fleur préférée, faite de toutes mes raisons', emoji: '🌷', tint: 'hue-rotate(215deg) saturate(1.6)', since: '2026-12-22' },
-  { id: 'lys', name: 'Le lys bleu', blurb: 'Une de tes fleurs préférées', emoji: '🪷', tint: 'hue-rotate(200deg) saturate(1.5)', since: '2027-01-30' },
+  { id: 'lys', name: 'Le lys bleu', blurb: 'Une de tes fleurs préférées', emoji: '🪷', tint: 'hue-rotate(200deg) saturate(1.5)', since: '2026-12-25' },
   // Date pas encore choisie : reste un bouton fermé (dans le jardin) tant que `since` n'est pas fixée
   { id: 'nymphea', name: 'Le nymphéa', blurb: 'Un nymphéa d’étoiles, peint comme un Monet', emoji: '🪷', tint: 'hue-rotate(190deg) saturate(1.4)', since: '9999-12-31' },
 ]
