@@ -115,6 +115,7 @@ export function useAdventBadge(): boolean {
     return () => window.removeEventListener('stella:advent', sync)
   }, [])
   const today = todayISO()
+  if (advent_live && today.slice(5) === '12-25') return !readOpened().includes(today) // la carte de Noël
   const day = adventDayOf(today)
   if (!advent_live || day === null) return false
   return !readOpened().includes(adventDate(adventYear(today), day))
@@ -186,6 +187,22 @@ export function AdventCalendar({ open, onClose }: { open: boolean; onClose: () =
   const todayContent = todayDay ? data?.days.find((d) => d.date === adventDate(year, todayDay)) : undefined
   const todayOpened = todayDay ? Boolean(stateOf(adventDate(year, todayDay))?.opened_at) : false
   const todayStarEl = () => document.querySelector(`[data-advent-day="${todayDay}"]`) ?? undefined
+  // Bonus : la carte de Noël du 25 décembre (une case en plus, hors des 24 étoiles), visible jusqu'au 31
+  const xmasDate = `${year}-12-25`
+  const xmas = today >= xmasDate && today <= `${year}-12-31` ? data?.days.find((d) => d.date === xmasDate) : undefined
+  const xmasOpened = Boolean(stateOf(xmasDate)?.opened_at)
+  const openXmas = () => {
+    if (!xmas) return
+    const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches
+    if (!xmasOpened && !reduced) {
+      setReveal({ day: xmas, x: window.innerWidth / 2, y: window.innerHeight * 0.75 })
+      navigator.vibrate?.([18, 40, 18])
+    } else setSelected(xmas)
+    if (!xmasOpened) {
+      writeOpened([...readOpened(), xmasDate])
+      void patchState(xmasDate, { opened_at: new Date().toISOString() }).catch(() => undefined)
+    }
+  }
 
   const patchState = async (date: string, patch: Partial<Omit<AdventState, 'date'>>) => {
     setData((d) => {
@@ -515,6 +532,19 @@ export function AdventCalendar({ open, onClose }: { open: boolean; onClose: () =
                 )}
               </AnimatePresence>
             </div>
+
+            {/* Le 25 décembre : une case bonus, la carte de Noël */}
+            {xmas && (
+              <motion.div className="flex flex-none justify-center pt-1" initial={{ opacity: 0, y: 10, scale: 0.9 }} animate={{ opacity: 1, y: 0, scale: 1 }} transition={{ delay: 0.9, type: 'spring' }}>
+                <button
+                  type="button"
+                  onClick={openXmas}
+                  className={`press flex items-center gap-2 rounded-full px-6 py-3 font-display text-lg italic text-night shadow-[0_0_40px_rgba(255,217,138,.75)] ${xmasOpened ? 'bg-gold/85' : 'animate-pulse bg-gold'}`}
+                >
+                  <span aria-hidden>🎄</span> {xmasOpened ? 'Relire ma carte de Noël' : 'Joyeux Noël ! Une dernière surprise'} <span aria-hidden>✦</span>
+                </button>
+              </motion.div>
+            )}
 
             {/* Raccourci vers la case du jour */}
             {todayDay && data && (

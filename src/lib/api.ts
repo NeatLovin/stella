@@ -319,7 +319,7 @@ function createSupabaseApi(): Api {
           .from('advent_days')
           .select('date, kind, title, body, extra')
           .gte('date', `${year}-12-01`)
-          .lte('date', `${year}-12-24`)
+          .lte('date', `${year}-12-25`) // + la carte de Noël du 25
           .order('date'),
       ) as AdventDay[]
     },
