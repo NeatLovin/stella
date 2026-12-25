@@ -1125,14 +1125,16 @@ export function startGiverny(
   const large = isLargeScreen()
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2))
   // nombre de touches de pinceau : ×1.6 sur téléphone, ×2.8 sur ordinateur (plus fines à mesure qu'elles sont nombreuses)
-  let density = large ? 2.8 : 1.6
+  // ordinateur à écran Retina (MacBook…) : la totale, beaucoup plus de touches, et plus fines
+  const ultra = large && (window.devicePixelRatio || 1) >= 2
+  let density = ultra ? 4.2 : large ? 2.8 : 1.6
   // build démo : densité réglable pour les tests (navigateurs de test sans carte graphique)
   if (import.meta.env.VITE_DEMO) density = Number(localStorage.getItem('stella.gvDensity')) || density
   const scene = new THREE.Scene()
   const fog = new THREE.Color('#c9cbe0')
   const camera = new THREE.PerspectiveCamera(60, 1, 0.05, 200)
 
-  const atlas = createBrushAtlas()
+  const atlas = createBrushAtlas(ultra ? 2 : 1)
   const mat = strokeMaterial(atlas.texture, fog)
   const S = new Strokes(atlas.uv, density)
   const stations = opts.stations ?? []

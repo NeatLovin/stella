@@ -33,8 +33,12 @@ const rnd = () => {
 }
 
 /** Texture peinte : couleur de fond, puis des centaines de petites touches dans des teintes voisines */
+/** grand écran Retina (MacBook…) : textures peintes deux fois plus fines */
+const HI = typeof window !== 'undefined' && Math.min(window.innerWidth, window.innerHeight) >= 700 && (window.devicePixelRatio || 1) >= 2
+
 function paintTexture(base: string, palette: string[], opts: { size?: number; strokes?: number; len?: number; repeat?: [number, number]; draw?: (g: CanvasRenderingContext2D, s: number) => void } = {}) {
-  const size = opts.size ?? 256
+  const k = HI ? 2 : 1
+  const size = (opts.size ?? 256) * k
   const c = document.createElement('canvas')
   c.width = c.height = size
   const g = c.getContext('2d')!
@@ -42,12 +46,12 @@ function paintTexture(base: string, palette: string[], opts: { size?: number; st
   g.fillRect(0, 0, size, size)
   opts.draw?.(g, size)
   g.lineCap = 'round'
-  const n = opts.strokes ?? 700
-  const len = opts.len ?? 10
+  const n = (opts.strokes ?? 700) * k * k
+  const len = (opts.len ?? 10) * k
   for (let i = 0; i < n; i++) {
     g.strokeStyle = palette[Math.floor(rnd() * palette.length)]
     g.globalAlpha = 0.35 + rnd() * 0.4
-    g.lineWidth = 2 + rnd() * 4
+    g.lineWidth = (2 + rnd() * 4) * k
     const x = rnd() * size
     const y = rnd() * size
     const a = (rnd() - 0.5) * 0.8
@@ -740,7 +744,9 @@ export function buildInterior() {
       loadImage(job.url)
         .then((img) => {
           if (cancelled || gen !== generation) return
-          const px = job.f.w > 0.9 ? 280 : 220
+          // tableaux plus nets sur un grand écran Retina
+          const hi = Math.min(window.innerWidth, window.innerHeight) >= 700 && (window.devicePixelRatio || 1) >= 2
+          const px = (job.f.w > 0.9 ? 280 : 220) * (hi ? 1.6 : 1)
           const canvas = monetize(img, Math.round(job.f.w * px), Math.round(job.f.h * px), job.i + 1)
           const t = new THREE.CanvasTexture(canvas)
           t.colorSpace = THREE.SRGBColorSpace

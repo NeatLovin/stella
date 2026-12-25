@@ -9,12 +9,14 @@ export interface BrushAtlas {
   dispose: () => void
 }
 
-export function createBrushAtlas(): BrushAtlas {
+/** `scale` : 2 sur un grand écran net (Mac, écran Retina) pour des touches plus fines et plus détaillées */
+export function createBrushAtlas(scale = 1): BrushAtlas {
   const size = 512
   const half = size / 2
   const c = document.createElement('canvas')
-  c.width = c.height = size
+  c.width = c.height = size * scale
   const ctx = c.getContext('2d')!
+  ctx.scale(scale, scale)
   let seed = 7
   const rnd = () => {
     seed = (seed * 16807) % 2147483647
@@ -115,6 +117,7 @@ export function createBrushAtlas(): BrushAtlas {
   const texture = new THREE.CanvasTexture(c)
   texture.generateMipmaps = true
   texture.minFilter = THREE.LinearMipmapLinearFilter
+  texture.anisotropy = 4 * scale
   texture.needsUpdate = true
   // [u0, v0, u1, v1] (v vers le haut)
   return {
