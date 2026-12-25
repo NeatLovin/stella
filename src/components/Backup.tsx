@@ -1,6 +1,7 @@
 import { motion } from 'motion/react'
 import { useState } from 'react'
 import { api } from '../lib/api'
+import { deviceSettings, readableFiles } from '../lib/backupReadable'
 import { todayISO } from '../lib/dates'
 import { BottomSheet } from './BottomSheet'
 
@@ -34,9 +35,14 @@ type Step =
 const README = (date: string, missing: string[], failed: string[]) => `Sauvegarde de Stella du ${date}
 
 Contenu
+- a-lire/ : tout en texte, facile à ouvrir sur le téléphone
+  fleurs.txt (chaque fleur, sa date d'éclosion et son message), mots.txt (mot d'accueil, mot sur la porte
+  du jardin de Giverny, messages des étapes), calendrier-avent.txt (les 25 jours, ouverts et réponses),
+  bocal.txt, souvenirs.txt, photos.txt, dedicaces.txt, wishlist.txt, films.txt
 - data/tout.json : toutes les tables dans un seul fichier
 - data/<table>.json : une table par fichier
-- fichiers/ : toutes les photos et fichiers du stockage privé, avec leurs chemins d'origine
+- data/cet-appareil.json : réglages de ce téléphone (visites du jardin, volume de la musique, nouveautés vues)
+- fichiers/ : toutes les photos et fichiers du stockage privé (dont la musique du jardin), avec leurs chemins d'origine
   (les tables y font référence par ce chemin, par exemple « timeline/abc.jpg »)
 
 Restaurer
@@ -105,6 +111,8 @@ function BackupPanel() {
         'data/tout.json': strToU8(JSON.stringify({ exporte_le: new Date().toISOString(), ...data }, null, 2)),
       }
       for (const [t, rows] of Object.entries(data)) entries[`data/${t}.json`] = strToU8(JSON.stringify(rows, null, 2))
+      entries['data/cet-appareil.json'] = strToU8(JSON.stringify(deviceSettings(), null, 2))
+      for (const [name, txt] of Object.entries(readableFiles(data))) entries[`a-lire/${name}`] = strToU8(txt + '\n')
       // Les photos sont déjà compressées : on les range sans les recompresser (plus rapide)
       for (const [p, bytes] of Object.entries(files)) entries[p] = [bytes, { level: 0 }]
 
@@ -134,8 +142,9 @@ function BackupPanel() {
       <div>
         <h2 className="font-display text-3xl">Sauvegarde</h2>
         <p className="mt-2 text-mist">
-          Télécharge tout Stella dans un seul fichier .zip : souvenirs, raisons, wishlist, cycle, films, calendrier, réglages, et toutes les
-          photos.
+          Télécharge tout Stella dans un seul fichier .zip : souvenirs, bocal, fleurs et leurs messages, mot du jardin de Giverny,
+          calendrier de l’Avent, dédicaces, wishlist, ciné, cycle, réglages, toutes les photos et la musique. Une version texte
+          facile à lire est rangée dans le dossier « a-lire ».
         </p>
       </div>
 
