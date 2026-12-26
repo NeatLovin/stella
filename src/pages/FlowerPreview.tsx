@@ -1,14 +1,11 @@
 import { useNavigate } from 'react-router-dom'
-import { GlaieulFlower } from '../components/GlaieulFlower'
-import { LilyEgg } from '../components/LilyEgg'
-import type { FlowerId } from '../lib/flowers'
+import { NympheaFlower } from '../components/NympheaFlower'
 
 /**
- * Pages cachées (#/glaieul, #/lys) : voir une fleur avant sa date d'éclosion, pour la vérifier.
- * Aucun lien n'y mène depuis le site.
+ * Page cachée (#/nymphea) : voir le nymphéa avant sa date d'éclosion, pour le vérifier.
+ * Aucun lien n'y mène depuis le site. À supprimer une fois qu'il aura éclos.
  */
-export function FlowerPreview({ id }: { id: Exclude<FlowerId, 'jetaime' | 'nymphea'> }) {
+export function FlowerPreview() {
   const navigate = useNavigate()
-  const close = () => navigate('/', { replace: true })
-  return id === 'glaieul' ? <GlaieulFlower open onClose={close} /> : <LilyEgg open onClose={close} />
+  return <NympheaFlower open onClose={() => navigate('/', { replace: true })} />
 }

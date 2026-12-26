@@ -2,7 +2,7 @@ import { useEffect, useRef } from 'react'
 
 // Ciel de nuit en fond fixe, en profondeur :
 // - trois couches d'étoiles (lointaines, moyennes, proches) qui glissent à des vitesses différentes
-//   quand on défile la page ou qu'on bouge la souris ;
+//   quand on défile la page, qu'on bouge la souris ou qu'on incline le téléphone (gyroscope) ;
 // - un « voyage » entre les onglets : les étoiles filent un instant dans le sens du déplacement ;
 // - de temps en temps, une étoile filante.
 // Statique si l'appareil demande de réduire les animations.
@@ -35,6 +35,11 @@ const TINTS = ['244,246,255', '170,195,255', '255,226,170'] as const
 const WARP_MS = 700
 
 const wrap = (v: number, m: number) => ((v % m) + m) % m
+const clamp = (v: number) => Math.max(-0.8, Math.min(0.8, v))
+
+/** Réglage du gyroscope sur cet appareil : 'on' accepté, 'off' refusé (on ne redemande plus) */
+const TILT_KEY = 'stella.tilt'
+type OrientationPermission = { requestPermission?: () => Promise<'granted' | 'denied'> }
 
 export function StarrySky() {
   const ref = useRef<HTMLCanvasElement>(null)
@@ -238,6 +243,51 @@ export function StarrySky() {
       mouseX = e.clientX / w - 0.5
       mouseY = e.clientY / h - 0.5
     }
+    // Téléphone : le ciel suit l'inclinaison, autour de la position où on le tient (qui se recentre doucement)
+    let baseBeta: number | null = null
+    let baseGamma = 0
+    const onTilt = (e: DeviceOrientationEvent) => {
+      if (e.beta == null || e.gamma == null) return
+      if (baseBeta === null) {
+        baseBeta = e.beta
+        baseGamma = e.gamma
+      }
+      baseBeta += (e.beta - baseBeta) * 0.004
+      baseGamma += (e.gamma - baseGamma) * 0.004
+      mouseX = clamp((e.gamma - baseGamma) / 30)
+      mouseY = clamp((e.beta - baseBeta) / 30)
+    }
+    const listenTilt = () => window.addEventListener('deviceorientation', onTilt)
+    const Orientation = (window as unknown as { DeviceOrientationEvent?: OrientationPermission }).DeviceOrientationEvent
+    let asked = false
+    // iPhone : l'accès au gyroscope se demande au premier toucher (une seule fois ; si refusé, plus jamais)
+    const askTilt = () => {
+      if (asked) return
+      asked = true
+      window.removeEventListener('pointerdown', askTilt)
+      Orientation?.requestPermission?.()
+        .then((r) => {
+          try {
+            localStorage.setItem(TILT_KEY, r === 'granted' ? 'on' : 'off')
+          } catch {
+            // stockage indisponible
+          }
+          if (r === 'granted') listenTilt()
+        })
+        .catch(() => undefined)
+    }
+    const startTilt = () => {
+      if (finePointer || !Orientation) return
+      if (!Orientation.requestPermission) return listenTilt()
+      let pref: string | null = null
+      try {
+        pref = localStorage.getItem(TILT_KEY)
+      } catch {
+        // stockage indisponible
+      }
+      if (pref !== 'off') window.addEventListener('pointerdown', askTilt)
+    }
+
     const onWarp = (e: Event) => {
       const d = (e as CustomEvent<number>).detail
       if (!d) return
@@ -256,6 +306,7 @@ export function StarrySky() {
     if (!reduced) {
       window.addEventListener('scroll', onScroll, { passive: true })
       if (finePointer) window.addEventListener('pointermove', onPointer, { passive: true })
+      startTilt()
       window.addEventListener('stella:warp', onWarp)
       raf = requestAnimationFrame(loop)
     }
@@ -265,6 +316,8 @@ export function StarrySky() {
       document.removeEventListener('visibilitychange', onVisibility)
       window.removeEventListener('scroll', onScroll)
       window.removeEventListener('pointermove', onPointer)
+      window.removeEventListener('deviceorientation', onTilt)
+      window.removeEventListener('pointerdown', askTilt)
       window.removeEventListener('stella:warp', onWarp)
     }
   }, [])

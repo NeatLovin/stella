@@ -1,0 +1,311 @@
+import { AnimatePresence, motion } from 'motion/react'
+import { useEffect, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
+import { useSettings } from '../context'
+import { useDialog } from '../hooks/useDialog'
+import { api, type ReasonAuthor } from '../lib/api'
+import { toISO } from '../lib/dates'
+import { readMe, otherOf } from '../lib/me'
+import { EASE_OUT, SPRING_POP } from '../lib/motion'
+import {
+  clock,
+  endingYear,
+  isWishRevealed,
+  newYearAt,
+  parseWishes,
+  recapSeen,
+  untilLabel,
+  wishRevealAt,
+  yearEndPhase,
+  type Wishes,
+} from '../lib/newyear'
+import { AdventCalendar } from './Advent'
+import { Fireworks, type FireworksHandle } from './Fireworks'
+import { Recap } from './Recap'
+
+/** Premier décembre de Stella : pas d'archive avant */
+const FIRST_YEAR = 2026
+
+function useNow(ms: number) {
+  const [now, setNow] = useState(() => new Date())
+  useEffect(() => {
+    const id = window.setInterval(() => setNow(new Date()), ms)
+    return () => window.clearInterval(id)
+  }, [ms])
+  return now
+}
+
+// ---------- Carte de l'accueil ----------
+
+/**
+ * Fin d'année sur l'accueil : le 31 décembre (récap + vœux à 23 h), la première semaine de janvier
+ * (« Bonne année »), puis une archive discrète du décembre passé jusqu'au suivant.
+ */
+export function YearEndCard() {
+  const now = useNow(15_000)
+  const today = toISO(now)
+  const phase = yearEndPhase(today)
+  const year = endingYear(today)
+  const [recap, setRecap] = useState(false)
+  const [night, setNight] = useState(false)
+  const [calendar, setCalendar] = useState(false)
+  const [hint, setHint] = useState<string | null>(null)
+
+  useEffect(() => {
+    if (!hint) return
+    const t = window.setTimeout(() => setHint(null), 3200)
+    return () => window.clearTimeout(t)
+  }, [hint])
+
+  if (!phase || year < FIRST_YEAR) return null
+  const revealed = isWishRevealed(year, now)
+  const openWishes = () => {
+    if (revealed) setNight(true)
+    else setHint(`Patience… vos vœux se dévoilent à 23 h, dans ${untilLabel(wishRevealAt(year).getTime() - now.getTime())} ✦`)
+  }
+
+  const overlays = (
+    <>
+      <Recap year={year} open={recap} onClose={() => setRecap(false)} />
+      <NewYearNight year={year} open={night} onClose={() => setNight(false)} />
+      <AdventCalendar year={year} open={calendar} onClose={() => setCalendar(false)} />
+    </>
+  )
+
+  if (phase === 'archive') {
+    return (
+      <>
+        <div className="glass mt-8 self-start rounded-[1.4rem] px-4 py-3">
+          <p className="font-display text-xl leading-tight">🎄 Notre décembre {year}</p>
+          <div className="mt-2 flex flex-wrap gap-2 text-sm">
+            <Chip onClick={() => setRecap(true)}>✦ Notre {year}</Chip>
+            <Chip onClick={() => setCalendar(true)}>Le calendrier</Chip>
+            <Chip onClick={openWishes}>Nos vœux</Chip>
+          </div>
+        </div>
+        {overlays}
+      </>
+    )
+  }
+
+  const eve = phase === 'eve'
+  const newRecap = eve && !recapSeen(year)
+  return (
+    <>
+      <div className="relative mt-8 self-start overflow-hidden rounded-[1.5rem] border border-gold/45 bg-[radial-gradient(120%_140%_at_0%_0%,rgb(255_217_138/0.18),transparent_55%),radial-gradient(120%_140%_at_100%_100%,rgb(46_91_255/0.28),transparent_60%)] px-5 py-4 shadow-[0_0_40px_rgb(255_217_138/0.12)]">
+        <p className="text-[0.68rem] tracking-[0.42em] text-gold/90 uppercase">{eve ? `✦ 31 décembre ${year}` : `✦ ${year + 1}`}</p>
+        <p className="font-display mt-1 text-[1.6rem] leading-tight">
+          {eve ? (
+            <>
+              Dernier soir <span className="title-accent italic">de {year}</span>
+            </>
+          ) : (
+            <>
+              Bonne année <span className="title-accent italic">{year + 1}</span> ✦
+            </>
+          )}
+        </p>
+        <div className="mt-3 flex flex-wrap gap-2">
+          <button type="button" onClick={() => setRecap(true)} className="press relative rounded-full bg-gold px-4 py-2 text-sm font-semibold text-night">
+            ✦ Notre {year}
+            {newRecap && (
+              <motion.span
+                aria-hidden
+                className="absolute -top-1 -right-1 h-3 w-3 rounded-full bg-starlight shadow-[0_0_10px_#fff]"
+                animate={{ scale: [1, 1.35, 1] }}
+                transition={{ duration: 1.6, repeat: Infinity }}
+              />
+            )}
+          </button>
+          <button
+            type="button"
+            onClick={openWishes}
+            className={`press rounded-full border px-4 py-2 text-sm ${revealed ? 'border-gold/60 bg-gold/10 text-gold' : 'border-white/15 text-mist'}`}
+          >
+            {revealed ? (eve ? '✨ Nos vœux sont prêts' : '✨ Nos vœux') : `✨ Nos vœux · à 23 h`}
+          </button>
+          {!eve && <Chip onClick={() => setCalendar(true)}>Le calendrier</Chip>}
+        </div>
+        {eve && !revealed && (
+          <p className="mt-2 text-xs text-mist">Ils se dévoilent dans {untilLabel(wishRevealAt(year).getTime() - now.getTime())}, à lire ensemble avant minuit.</p>
+        )}
+        <AnimatePresence>
+          {hint && (
+            <motion.p
+              role="status"
+              className="mt-2 text-sm text-gold"
+              initial={{ opacity: 0, y: 4 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0 }}
+            >
+              {hint}
+            </motion.p>
+          )}
+        </AnimatePresence>
+      </div>
+      {overlays}
+    </>
+  )
+}
+
+function Chip({ onClick, children }: { onClick: () => void; children: React.ReactNode }) {
+  return (
+    <button type="button" onClick={onClick} className="press rounded-full border border-white/15 px-3 py-1.5 text-sm text-mist hover:text-starlight">
+      {children}
+    </button>
+  )
+}
+
+// ---------- La nuit du Nouvel An ----------
+
+/** Plein écran : les deux vœux, le compte à rebours jusqu'à minuit, puis le feu d'artifice. */
+function NewYearNight({ year, open, onClose }: { year: number; open: boolean; onClose: () => void }) {
+  const root = useRef<HTMLDivElement>(null)
+  const fireworks = useRef<FireworksHandle>(null)
+  const { her_name, his_name } = useSettings()
+  const [wishes, setWishes] = useState<Wishes | null>(null)
+  const [error, setError] = useState(false)
+  const now = useNow(250)
+  const left = newYearAt(year).getTime() - now.getTime()
+  const midnight = left <= 0
+  useDialog(open, root, onClose)
+
+  useEffect(() => {
+    if (!open) return
+    let alive = true
+    setError(false)
+    Promise.all([api.getAdventDays(year), api.getAdventState(year)])
+      .then(([days, state]) => {
+        if (!alive) return
+        const day = days.find((d) => d.kind === 'voeu')
+        setWishes(parseWishes(day ? state.find((s) => s.date === day.date)?.answer : null))
+      })
+      .catch(() => alive && setError(true))
+    return () => {
+      alive = false
+    }
+  }, [open, year])
+
+  // Le ciel du fond se met en pause, la page ne défile plus
+  useEffect(() => {
+    if (!open) return
+    document.body.dataset.playing = '1'
+    const html = document.documentElement
+    const prev = [html.style.overflow, document.body.style.overflow]
+    html.style.overflow = 'hidden'
+    document.body.style.overflow = 'hidden'
+    return () => {
+      delete document.body.dataset.playing
+      html.style.overflow = prev[0]
+      document.body.style.overflow = prev[1]
+    }
+  }, [open])
+
+  // À minuit pile : vibration (Android)
+  const wasBefore = useRef(!midnight)
+  useEffect(() => {
+    if (midnight && wasBefore.current) navigator.vibrate?.([30, 60, 30, 60, 80])
+    wasBefore.current = !midnight
+  }, [midnight])
+
+  const me: ReasonAuthor = readMe() ?? 'her'
+  const nameOf = (a: ReasonAuthor) => (a === 'her' ? her_name || 'Elle' : his_name || 'Lui')
+  const finalTen = !midnight && left <= 10_000
+
+  return createPortal(
+    <AnimatePresence>
+      {open && (
+        <motion.div
+          ref={root}
+          role="dialog"
+          aria-modal
+          aria-label="Nouvel An"
+          tabIndex={-1}
+          className="fixed inset-0 z-[64] overflow-hidden bg-[radial-gradient(ellipse_at_50%_0%,#18225a,#070b24_70%)] lining-nums outline-none"
+          initial={{ opacity: 0 }}
+          animate={{ opacity: 1 }}
+          exit={{ opacity: 0 }}
+        >
+          <Fireworks ref={fireworks} active={midnight} />
+          <div
+            className="relative h-full overflow-y-auto"
+            onPointerDown={(e) => {
+              if (midnight && (e.target as HTMLElement).closest('button, a') === null) fireworks.current?.launch(e.clientX, e.clientY)
+            }}
+          >
+            <div className="mx-auto flex min-h-full max-w-[34rem] flex-col px-5 pt-[max(0.75rem,env(safe-area-inset-top))] pb-[max(1.5rem,env(safe-area-inset-bottom))]">
+              <div className="flex justify-end">
+                <button
+                  type="button"
+                  onClick={onClose}
+                  aria-label="Fermer"
+                  className="press flex h-11 w-11 items-center justify-center rounded-full text-2xl leading-none text-mist hover:bg-white/5 hover:text-starlight"
+                >
+                  ×
+                </button>
+              </div>
+
+              <div className="mt-[6vh] text-center" aria-live="polite">
+                {midnight ? (
+                  <motion.div initial={{ scale: 0.6, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} transition={SPRING_POP}>
+                    <p className="text-[0.7rem] tracking-[0.42em] text-gold uppercase">✦ 1er janvier</p>
+                    <h2 className="font-display glow-text mt-2 text-[clamp(3rem,15vw,5.5rem)] leading-[0.95]">
+                      Bonne année
+                      <br />
+                      <span className="title-accent italic">{year + 1}</span>
+                    </h2>
+                  </motion.div>
+                ) : finalTen ? (
+                  <motion.p
+                    key={Math.ceil(left / 1000)}
+                    className="font-display glow-text text-[9rem] leading-none tabular-nums"
+                    initial={{ scale: 1.6, opacity: 0 }}
+                    animate={{ scale: 1, opacity: 1 }}
+                    transition={{ duration: 0.45, ease: EASE_OUT }}
+                  >
+                    {Math.ceil(left / 1000)}
+                  </motion.p>
+                ) : (
+                  <>
+                    <p className="text-[0.7rem] tracking-[0.42em] text-gold uppercase">✦ 31 décembre {year}</p>
+                    <p className="font-display mt-3 text-[clamp(3.2rem,16vw,5rem)] leading-none tabular-nums">{clock(left)}</p>
+                    <p className="mt-2 text-mist">avant {year + 1}. Lisez-les ensemble ✦</p>
+                  </>
+                )}
+              </div>
+
+              <div className="mt-10 space-y-4">
+                {error && <p className="text-center text-rose">Impossible de charger les vœux.</p>}
+                {wishes && !wishes.her && !wishes.him && <p className="text-center text-mist">Pas de vœu scellé cette année.</p>}
+                {wishes &&
+                  ([me, otherOf(me)] as const).map((a, i) =>
+                    wishes[a] ? (
+                      <motion.div
+                        key={a}
+                        className="rounded-2xl border border-gold/40 bg-night/60 px-5 py-5 backdrop-blur-sm"
+                        initial={{ opacity: 0, y: 16 }}
+                        animate={{ opacity: 1, y: 0 }}
+                        transition={{ delay: 0.3 + i * 0.25, duration: 0.6, ease: EASE_OUT }}
+                      >
+                        <p className="text-center text-xs tracking-[0.3em] text-gold uppercase">
+                          {a === me ? `Ton vœu pour ${year + 1}` : `Le vœu de ${nameOf(a)}`}
+                        </p>
+                        <p className="font-display mt-3 text-[1.2rem] leading-snug whitespace-pre-line">{wishes[a]}</p>
+                      </motion.div>
+                    ) : null,
+                  )}
+              </div>
+
+              {midnight && (
+                <button type="button" className="btn-ghost mx-auto mt-8" onClick={() => [0, 1, 2, 3].forEach((k) => window.setTimeout(() => fireworks.current?.launch(), k * 220))}>
+                  Encore un feu d’artifice ✦
+                </button>
+              )}
+            </div>
+          </div>
+        </motion.div>
+      )}
+    </AnimatePresence>,
+    document.body,
+  )
+}

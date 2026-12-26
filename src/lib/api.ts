@@ -21,6 +21,8 @@ export interface Settings {
   glaieul_message: string
   /** Message de la carte du nymphéa (paragraphes séparés par une ligne vide) */
   nymphea_message: string
+  /** Dernier mot du récap « Notre année » (paragraphes séparés par une ligne vide) */
+  recap_message: string
   /** Calendrier de l'Avent visible (réglage « advent_live » = « oui ») ; caché tant qu'il n'est pas lancé */
   advent_live: boolean
 }
@@ -60,6 +62,8 @@ export interface Reason {
   text: string
   favorite: boolean
   author: ReasonAuthor
+  /** Date d'ajout (absente des raisons créées dans la démo) */
+  created_at?: string
 }
 
 export interface Photo {
@@ -200,6 +204,7 @@ function createSupabaseApi(): Api {
         glaieul_message: map.glaieul_message ?? '',
         nymphea_message: map.nymphea_message ?? '',
         giverny_message: map.giverny_message ?? '',
+        recap_message: map.recap_message ?? '',
         advent_live: map.advent_live?.trim().toLowerCase() === 'oui',
       }
     },
@@ -245,7 +250,7 @@ function createSupabaseApi(): Api {
       await sb.storage.from(BUCKET).remove([photo.image_path])
     },
     async getReasons() {
-      return check(await sb.from('reasons').select('id, text, favorite, author').order('created_at')) as Reason[]
+      return check(await sb.from('reasons').select('id, text, favorite, author, created_at').order('created_at')) as Reason[]
     },
     async setReasonFavorite(id, favorite) {
       check(await sb.from('reasons').update({ favorite }).eq('id', id))

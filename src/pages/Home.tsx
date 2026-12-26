@@ -13,6 +13,7 @@ import { Games } from '../components/Games'
 import { LoveRose } from '../components/LoveRose'
 import { IconFlower } from '../components/icons'
 import { MilestoneCelebration } from '../components/MilestoneCelebration'
+import { YearEndCard } from '../components/YearEnd'
 import { DESKTOP, useMediaQuery } from '../hooks/useMediaQuery'
 import { formatLong, parse, toISO, todayISO } from '../lib/dates'
 import { isGardenOpen } from '../lib/flowers'
@@ -170,14 +171,20 @@ export function Home() {
             <DedicationInbox />
           </motion.div>
 
+          {advent_live && (
+            <motion.div variants={rise} className="flex flex-col">
+              <YearEndCard />
+            </motion.div>
+          )}
+
           {advent_live && isDecember(todayISO()) && (
             <motion.div variants={rise} className="flex flex-col">
               <AdventCard />
             </motion.div>
           )}
 
-          {/* Après décembre : les bons restent utilisables jusqu'à la fin de l'hiver */}
-          {advent_live && !isDecember(todayISO()) && (
+          {/* Dès le 26 décembre : les bons restent utilisables jusqu'à la fin de l'hiver */}
+          {advent_live && (
             <motion.div variants={rise} className="flex flex-col">
               <CouponsCard />
             </motion.div>

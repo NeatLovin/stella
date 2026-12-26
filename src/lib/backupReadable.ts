@@ -50,6 +50,7 @@ export function readableFiles(data: Tables): Record<string, string> {
   out['mots.txt'] = [
     rule('Mot d’accueil') + '\n' + block(settings.welcome ?? ''),
     rule(`Le jardin de Giverny (ouvert le ${formatLong(GARDEN_OPENS)}) : le mot sur la porte`) + '\n' + block(settings.giverny_message ?? ''),
+    settings.recap_message ? rule('Le dernier mot du récap « Notre année »') + '\n' + block(settings.recap_message) : '',
     milestones.length
       ? rule('Messages des étapes') +
         '\n' +

@@ -5,6 +5,7 @@ import type { AdventDay, AdventKind, AdventState } from './advent'
 import type { Film, FilmCategory } from './films'
 import { isEmptyEntry, type SymptomEntry } from './symptoms'
 import { plusDays, todayISO } from './dates'
+import { endingYear } from './newyear'
 
 const uid = () => crypto.randomUUID()
 const wait = () => new Promise((r) => setTimeout(r, 150))
@@ -130,7 +131,21 @@ export function createDemoApi(): Api {
                     ? { track: 'Morceau de démonstration' }
                     : {},
     }))
-  let adventState: AdventState[] = []
+  // Quelques cases déjà vécues : deux bons ouverts (un utilisé) et les deux vœux scellés
+  const ay = endingYear(today)
+  let adventState: AdventState[] = [
+    { date: `${ay}-12-03`, opened_at: `${ay}-12-03T08:00:00Z`, used_at: null, answer: null },
+    { date: `${ay}-12-10`, opened_at: `${ay}-12-10T08:00:00Z`, used_at: `${ay}-12-12T20:00:00Z`, answer: null },
+    {
+      date: `${ay}-12-21`,
+      opened_at: `${ay}-12-21T08:00:00Z`,
+      used_at: null,
+      answer: JSON.stringify({
+        her: 'Vœu de démonstration, écrit par elle.\n\nUn deuxième paragraphe pour voir la carte respirer.',
+        him: 'Vœu de démonstration, écrit par lui.',
+      }),
+    },
+  ]
 
   // Dédicaces : une chanson générique pour montrer la carte
   let dedications: Dedication[] = [
@@ -231,6 +246,7 @@ export function createDemoApi(): Api {
           'Premier paragraphe de démonstration pour le glaïeul.\n\nDeuxième paragraphe.\n\nFin.',
         lily_message:
           'Premier paragraphe de démonstration pour le lys.\n\nDeuxième paragraphe, un peu plus long, pour voir la carte respirer.\n\nFin.',
+        recap_message: 'Dernier mot de démonstration du récap.\n\nBonne année.',
         advent_live: true,
       }
     },

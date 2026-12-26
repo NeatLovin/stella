@@ -26,6 +26,7 @@ import { api, type ReasonAuthor } from '../lib/api'
 import { formatLong, todayISO, type ISODate } from '../lib/dates'
 import { letterboxdUrl, posterUrl, type Film } from '../lib/films'
 import { readMe, writeMe, otherOf } from '../lib/me'
+import { isWishRevealed, parseWishes, recapSeen } from '../lib/newyear'
 import { EASE_OUT, SPRING, SPRING_POP } from '../lib/motion'
 import { DenyRun } from './DenyRun'
 import { GlaieulFlower } from './GlaieulFlower'
@@ -116,6 +117,7 @@ export function useAdventBadge(): boolean {
   }, [])
   const today = todayISO()
   if (advent_live && today.slice(5) === '12-25') return !readOpened().includes(today) // la carte de Noël
+  if (advent_live && today.slice(5) === '12-31') return !recapSeen(Number(today.slice(0, 4))) // le récap de l'année
   const day = adventDayOf(today)
   if (!advent_live || day === null) return false
   return !readOpened().includes(adventDate(adventYear(today), day))
@@ -128,10 +130,11 @@ interface Data {
   state: AdventState[]
 }
 
-export function AdventCalendar({ open, onClose }: { open: boolean; onClose: () => void }) {
+/** `year` : un décembre passé à relire (archive) ; par défaut celui en cours */
+export function AdventCalendar({ open, onClose, year: archived }: { open: boolean; onClose: () => void; year?: number }) {
   const root = useRef<HTMLDivElement>(null)
   const today = todayISO()
-  const year = adventYear(today)
+  const year = archived ?? adventYear(today)
   const [data, setData] = useState<Data | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [selected, setSelected] = useState<AdventDay | null>(null)
@@ -187,9 +190,9 @@ export function AdventCalendar({ open, onClose }: { open: boolean; onClose: () =
   const todayContent = todayDay ? data?.days.find((d) => d.date === adventDate(year, todayDay)) : undefined
   const todayOpened = todayDay ? Boolean(stateOf(adventDate(year, todayDay))?.opened_at) : false
   const todayStarEl = () => document.querySelector(`[data-advent-day="${todayDay}"]`) ?? undefined
-  // Bonus : la carte de Noël du 25 décembre (une case en plus, hors des 24 étoiles), visible jusqu'au 31
+  // Bonus : la carte de Noël du 25 décembre (une case en plus, hors des 24 étoiles), à relire ensuite
   const xmasDate = `${year}-12-25`
-  const xmas = today >= xmasDate && today <= `${year}-12-31` ? data?.days.find((d) => d.date === xmasDate) : undefined
+  const xmas = today >= xmasDate ? data?.days.find((d) => d.date === xmasDate) : undefined
   const xmasOpened = Boolean(stateOf(xmasDate)?.opened_at)
   const openXmas = () => {
     if (!xmas) return
@@ -315,7 +318,7 @@ export function AdventCalendar({ open, onClose }: { open: boolean; onClose: () =
             </div>
             <div className="mt-2 flex items-center justify-between gap-3">
               <p className="text-sm text-mist">
-                {openedCount} étoile{openedCount > 1 ? 's' : ''} allumée{openedCount > 1 ? 's' : ''}. Touche l’étoile du jour.
+                {openedCount} étoile{openedCount > 1 ? 's' : ''} allumée{openedCount > 1 ? 's' : ''}. {today > `${year}-12-24` ? 'Touche une étoile pour la relire.' : 'Touche l’étoile du jour.'}
               </p>
               {myCoupons.length > 0 && (
                 <button
@@ -1404,28 +1407,13 @@ function DateNight({ day }: { day: AdventDay }) {
   )
 }
 
-/** Les deux vœux d'une case : stockés ensemble (JSON) dans la réponse. Ancien format = texte seul, écrit par elle. */
-type Wishes = Partial<Record<ReasonAuthor, string>>
-function parseWishes(raw?: string | null): Wishes {
-  if (!raw) return {}
-  if (raw.trim().startsWith('{')) {
-    try {
-      const o = JSON.parse(raw) as Wishes
-      if (o && typeof o === 'object') return { her: o.her || undefined, him: o.him || undefined }
-    } catch {
-      // pas du JSON : ancien format
-    }
-  }
-  return { her: raw }
-}
-
-/** Vœu pour l'année qui vient : un par personne, chacun scellé sur son téléphone, dévoilés ensemble le 31 décembre */
+/** Vœu pour l'année qui vient : un par personne, chacun scellé sur son téléphone, dévoilés ensemble le 31 décembre à 23 h */
 function Wish({ day, state, onPatch }: { day: AdventDay; state?: AdventState; onPatch: (p: Partial<AdventState>) => Promise<void> }) {
   const { her_name, his_name } = useSettings()
   const [me, setMe] = useState<ReasonAuthor | null>(() => readMe())
   const [writing, setWriting] = useState(false)
   const year = Number(day.date.slice(0, 4))
-  const reveal = todayISO() >= `${year}-12-31`
+  const reveal = isWishRevealed(year)
   const wishes = parseWishes(state?.answer)
   const nameOf = (a: ReasonAuthor) => (a === 'her' ? her_name || 'Elle' : his_name || 'Lui')
 
@@ -1487,7 +1475,7 @@ function Wish({ day, state, onPatch }: { day: AdventDay; state?: AdventState; on
           <p className="text-3xl" aria-hidden>
             ✉️
           </p>
-          <p className="mt-2 text-mist">Ton vœu est scellé. Il se dévoilera le 31 décembre, pour le lire ensemble ✦</p>
+          <p className="mt-2 text-mist">Ton vœu est scellé. Il se dévoilera le 31 décembre à 23 h, pour le lire ensemble juste avant minuit ✦</p>
         </div>
         <p className="text-center text-sm text-mist">{otherStatus}</p>
       </div>
@@ -1622,6 +1610,7 @@ const KIND_ICON: Record<string, string> = {
 
 /** « J-3 avant Noël », puis le réveillon et Noël */
 function countdown(today: string, year: number) {
+  if (today > `${year}-12-31`) return `Souvenirs de décembre ${year} ✦`
   if (today < `${year}-12-01`) return 'Bientôt décembre ✦'
   const d = Number(today.slice(8, 10))
   if (today.slice(0, 7) !== `${year}-12` || d > 25) return 'Joyeux Noël 🎄'
@@ -1683,7 +1672,7 @@ export const couponDeadline = (adventDateISO: string): ISODate => `${Number(adve
 const couponDeadlineLabel = (adventDateISO: string) => `le ${formatLong(couponDeadline(adventDateISO))}`
 
 /**
- * Carte « Mes bons » sur l'accueil après décembre : tant qu'il reste des bons à utiliser
+ * Carte « Mes bons » sur l'accueil dès le 26 décembre : tant qu'il reste des bons à utiliser
  * et jusqu'à la fin de l'hiver. Ouvre la liste des bons et chaque bon, comme dans le calendrier.
  */
 export function CouponsCard() {
@@ -1691,7 +1680,8 @@ export function CouponsCard() {
   // De janvier à mars, les bons sont ceux du décembre précédent
   const year = Number(today.slice(5, 7)) <= 3 ? Number(today.slice(0, 4)) - 1 : Number(today.slice(0, 4))
   const deadline = couponDeadline(adventDate(year, 1))
-  const active = !isDecember(today) && today <= deadline
+  // Dès le lendemain de Noël (le calendrier est fini), puis tout l'hiver
+  const active = (!isDecember(today) || today >= `${year}-12-26`) && today <= deadline
   const [data, setData] = useState<{ days: AdventDay[]; state: AdventState[] } | null>(null)
   const [list, setList] = useState(false)
   const [selected, setSelected] = useState<AdventDay | null>(null)
