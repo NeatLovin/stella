@@ -2,7 +2,7 @@ import { Navigate, useNavigate } from 'react-router-dom'
 import { GivernyGarden } from '../components/GivernyGarden'
 import { isGardenOpen } from '../lib/flowers'
 
-/** Onglet « Jardin » (#/jardin) : le jardin de Giverny, ouvert à partir du 24 décembre. */
+/** Le jardin de Giverny (#/jardin, tuile de la page « Nous »), ouvert à partir du 24 décembre. */
 export function Garden() {
   const navigate = useNavigate()
   if (!isGardenOpen()) return <Navigate to="/" replace />

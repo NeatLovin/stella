@@ -1,11 +1,10 @@
 import { motion } from 'motion/react'
 import { Children, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
-import { Link, useLocation } from 'react-router-dom'
+import { Link } from 'react-router-dom'
 import { useSettings } from '../context'
 import { useLoad } from '../hooks/useLoad'
 import { api } from '../lib/api'
 import { todayISO } from '../lib/dates'
-import { useNewBadges } from '../lib/newness'
 import { EASE_OUT } from '../lib/motion'
 
 // Page « Nous » rangée : une seule carte « À la une » (celle du jour) et une grille « Nos coins ».
@@ -70,11 +69,30 @@ export function Corners({ children }: { children: ReactNode }) {
   )
 }
 
-/** Tuile « Nos projets » : pastille quand l'autre a ajouté une envie */
-export function ProjectsTile() {
-  const location = useLocation()
-  const badges = useNewBadges(location.pathname)
-  return <Tile to="/projets" icon="🗺️" label="Nos projets" badge={badges.projets} />
+/** Grande tuile du jardin de Giverny, en tête de « Nos coins » (une petite toile peinte) */
+export function GardenTile() {
+  return (
+    <Link
+      to="/jardin"
+      className="press garden-tile group relative col-span-3 flex h-24 items-center overflow-hidden rounded-[1.4rem] border border-white/15 px-5 shadow-[0_10px_30px_rgb(0_0_0/0.35)]"
+    >
+      <img
+        src={`${import.meta.env.BASE_URL}giverny-tile.webp`}
+        alt=""
+        loading="lazy"
+        className="absolute inset-0 h-full w-full object-cover object-[70%_40%] transition-transform duration-700 group-hover:scale-105"
+      />
+      <span className="relative z-10">
+        <span className="font-display block text-[1.45rem] leading-tight">
+          Le jardin <span className="italic">de Giverny</span>
+        </span>
+        <span className="block text-sm text-starlight/80">Se promener chez Monet ✦</span>
+      </span>
+      <span className="relative z-10 ml-auto text-2xl transition-transform duration-300 group-hover:translate-x-1" aria-hidden>
+        ›
+      </span>
+    </Link>
+  )
 }
 
 // ---------- À la une ----------

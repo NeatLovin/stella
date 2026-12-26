@@ -3,15 +3,14 @@ import { useLayoutEffect, useRef, useState, type MouseEvent } from 'react'
 import { SPRING, SPRING_POP } from '../lib/motion'
 import { NavLink, useLocation, useNavigate } from 'react-router-dom'
 import { useAdventBadge } from './Advent'
-import { isGardenOpen } from '../lib/flowers'
 import { SECTION_OF_PATH, useNewBadges } from '../lib/newness'
-import { IconConstellation, IconFilm, IconFlower, IconGift, IconJar, IconMoon, IconStar } from './icons'
+import { IconConstellation, IconFilm, IconGift, IconJar, IconMap, IconMoon, IconStar } from './icons'
 
-// « Nous » au milieu : 3 onglets à gauche, 3 à droite. « Jardin » juste à gauche de « Nous ».
+// « Nous » au milieu : 3 onglets à gauche, 3 à droite. Le jardin est une tuile de la page « Nous ».
 const tabs = [
   { to: '/timeline', label: 'Timeline', Icon: IconConstellation },
   { to: '/bocal', label: 'Bocal', Icon: IconJar },
-  { to: '/jardin', label: 'Jardin', Icon: IconFlower },
+  { to: '/projets', label: 'Projets', Icon: IconMap },
   { to: '/', label: 'Nous', Icon: IconStar },
   { to: '/wishlist', label: 'Wishlist', Icon: IconGift },
   { to: '/cine', label: 'Ciné', Icon: IconFilm },
@@ -37,21 +36,7 @@ export function TabBar() {
       <div className="pointer-events-auto relative w-full max-w-[32rem]">
       <GlassHump />
       <ul className="relative flex h-[var(--tabbar-h)] w-full items-stretch rounded-full p-1.5">
-        {tabs.map(({ to, label, Icon }) =>
-          to === '/jardin' && !isGardenOpen() ? (
-            // avant le 24 décembre : un « ? » mystère, sans nom ni lien
-            <li key={to} className="flex-1">
-              <span
-                role="img"
-                aria-label="Une surprise, bientôt"
-                className="relative flex h-full flex-col items-center justify-center rounded-full text-mist/70"
-              >
-                <span className="mystery-tab flex h-7 w-7 items-center justify-center rounded-full font-display text-lg leading-none italic ring-1 ring-glow/35">
-                  ?
-                </span>
-              </span>
-            </li>
-          ) : (
+        {tabs.map(({ to, label, Icon }) => (
           <li key={to} className={to === '/' ? 'w-[4.8rem] flex-none' : 'flex-1'}>
             <NavLink
               to={to}
@@ -91,9 +76,9 @@ export function TabBar() {
                       className="absolute top-1.5 right-[calc(50%-1rem)] h-2 w-2 rounded-full bg-gold shadow-[0_0_8px_#ffd98a]"
                     />
                   )}
-                  {to === '/' && (adventBadge || newBadges.projets) && (
+                  {to === '/' && adventBadge && (
                     <span
-                      aria-label="Du nouveau sur la page Nous"
+                      aria-label="Une étoile du calendrier t’attend"
                       className="absolute top-3 right-[calc(50%-1.35rem)] h-2.5 w-2.5 rounded-full bg-gold shadow-[0_0_8px_#ffd98a]"
                     />
                   )}
@@ -101,8 +86,7 @@ export function TabBar() {
               )}
             </NavLink>
           </li>
-          ),
-        )}
+        ))}
       </ul>
       </div>
     </nav>

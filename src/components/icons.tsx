@@ -67,6 +67,15 @@ export const IconMoon = (p: SVGProps<SVGSVGElement>) => (
   </svg>
 )
 
+/** Carte pliée avec un chemin : nos projets, nos aventures à venir */
+export const IconMap = (p: SVGProps<SVGSVGElement>) => (
+  <svg {...base(p)}>
+    <path d="M3 6.5 9 4l6 2.5L21 4v13.5L15 20l-6-2.5L3 20z" />
+    <path d="M9 4v13.5M15 6.5V20" strokeOpacity=".55" />
+    <path d="m11.6 12.2.6-1.2.6 1.2 1.3.2-1 .9.3 1.3-1.2-.7-1.2.7.3-1.3-1-.9z" fill="currentColor" stroke="none" />
+  </svg>
+)
+
 export const IconCheck = (p: SVGProps<SVGSVGElement>) => (
   <svg {...base(p)}>
     <path d="m5 12.5 4.2 4.2L19 7" />

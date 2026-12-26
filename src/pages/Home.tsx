@@ -9,13 +9,14 @@ import { BinaryStar } from '../components/BinaryStar'
 import { DedicationInbox, DedicationsTile } from '../components/Dedications'
 import { Games } from '../components/Games'
 import { MilestoneCelebration } from '../components/MilestoneCelebration'
-import { Corners, Featured, MilestoneToday, ProjectsTile, ReasonOfTheDay, Tile } from '../components/NousHub'
+import { Corners, Featured, GardenTile, MilestoneToday, ReasonOfTheDay, Tile } from '../components/NousHub'
 import { NotebookTile } from '../components/Notebook'
 import { SettingsButton } from '../components/Settings'
 import { DecemberTile, YearEndCard } from '../components/YearEnd'
 import { DESKTOP, useMediaQuery } from '../hooks/useMediaQuery'
 import { formatLong, parse, toISO } from '../lib/dates'
 import { isDecember } from '../lib/advent'
+import { isGardenOpen } from '../lib/flowers'
 import { milestoneOn, nextMilestone } from '../lib/milestones'
 import { EASE_OUT, rise, stagger } from '../lib/motion'
 
@@ -122,7 +123,7 @@ export function Home() {
 
           <motion.div variants={rise}>
             <Corners>
-              <ProjectsTile />
+              {isGardenOpen() && <GardenTile />}
               <NotebookTile />
               <Games />
               <DedicationsTile />

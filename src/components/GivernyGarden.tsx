@@ -45,7 +45,7 @@ const addVisit = () => {
 const large = () => Math.min(window.innerWidth, window.innerHeight) >= 700
 const touch = () => window.matchMedia?.('(pointer: coarse)').matches ?? false
 
-// Le jardin de Giverny peint en 3D, où l'on se promène. Onglet « Jardin » (#/jardin).
+// Le jardin de Giverny peint en 3D, où l'on se promène. Page #/jardin (tuile de la page « Nous »).
 // three.js n'est chargé qu'à l'ouverture. On commence dans la maison, devant la porte d'entrée
 // où un mot est collé ; on sort dans le jardin en touchant l'écran (ou E sur ordinateur).
 

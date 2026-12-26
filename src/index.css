@@ -459,25 +459,13 @@ select {
   filter: hue-rotate(var(--h, 0deg)) saturate(0.8);
 }
 
-/* Onglet mystère (« ? ») de la barre du bas, jusqu'à l'ouverture du jardin */
-.mystery-tab {
-  animation: mystery-glow 3.2s ease-in-out infinite;
-}
-@keyframes mystery-glow {
-  0%,
-  100% {
-    box-shadow: 0 0 0 rgb(125 162 255 / 0);
-    color: rgb(170 185 220 / 0.7);
-  }
-  50% {
-    box-shadow: 0 0 14px rgb(125 162 255 / 0.55);
-    color: rgb(244 246 255 / 0.95);
-  }
-}
-@media (prefers-reduced-motion: reduce) {
-  .mystery-tab {
-    animation: none;
-  }
+/* Tuile du jardin de Giverny : une vue peinte du jardin (rendue depuis la scène 3D) */
+.garden-tile::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(90deg, rgb(7 11 36 / 0.82), rgb(7 11 36 / 0.35) 55%, rgb(7 11 36 / 0.05));
+  border-radius: inherit;
 }
 
 /* Remplissage du verre de la barre à bosse (même rendu que .glass, sans bordure : le liseré est un SVG) */
