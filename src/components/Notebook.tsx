@@ -7,14 +7,26 @@ import { readMe } from '../lib/me'
 import { EASE_OUT } from '../lib/motion'
 import type { BookHandle, BookState } from '../lib/notebook3d'
 import { IconChevron } from './icons'
+import { Tile } from './NousHub'
 
 // Son cahier : un vrai carnet en 3D, à ouvrir (élastique), feuilleter et lire en grand.
 
 const SEEN_KEY = 'stella.cahier.tuto'
 
-export function NotebookCard() {
+const SEEN_PAGES = 'stella.cahier.vues'
+const seenPages = () => {
+  try {
+    return Number(localStorage.getItem(SEEN_PAGES) ?? 0)
+  } catch {
+    return 0
+  }
+}
+
+/** Tuile « Son cahier » : pastille quand de nouvelles pages ont été ajoutées */
+export function NotebookTile() {
   const [book, setBook] = useState<Notebook | null>(null)
   const [open, setOpen] = useState(false)
+  const [seen, setSeen] = useState(seenPages)
 
   useEffect(() => {
     let alive = true
@@ -30,33 +42,26 @@ export function NotebookCard() {
   if (!book) return null
   const me = readMe()
   const title = me === 'her' ? 'Ton cahier' : me === 'him' ? 'Son cahier' : 'Le cahier'
+  const show = () => {
+    setOpen(true)
+    setSeen(book.pages.length)
+    try {
+      localStorage.setItem(SEEN_PAGES, String(book.pages.length))
+    } catch {
+      // stockage indisponible
+    }
+  }
 
   return (
-    <>
-      <button
-        type="button"
-        onClick={() => setOpen(true)}
-        className="press group mt-8 flex items-center gap-4 self-start rounded-full py-1 pr-5 pl-1 text-left hover:bg-white/5"
-      >
-        <span className="relative flex h-16 w-16 items-center justify-center">
-          <span className="absolute inset-0 rounded-full bg-gold/10 blur-md transition-opacity group-hover:opacity-100" aria-hidden />
-          {book.cover ? (
-            <img
-              src={book.cover}
-              alt=""
-              className="relative h-[3.6rem] w-auto -rotate-6 rounded-[3px] shadow-[0_6px_16px_rgb(0_0_0/0.5)] transition-transform duration-300 group-hover:-translate-y-0.5 group-hover:-rotate-2"
-            />
-          ) : (
-            <span className="relative text-3xl">📖</span>
-          )}
-        </span>
-        <span>
-          <span className="block font-display text-xl leading-tight">{title}</span>
-          <span className="block text-sm text-mist">À feuilleter en 3D</span>
-        </span>
-      </button>
+    <div>
+      <Tile
+        icon={book.cover ? <img src={book.cover} alt="" className="h-10 w-auto -rotate-6 rounded-[2px] shadow-[0_4px_10px_rgb(0_0_0/0.5)]" /> : '📖'}
+        label={title}
+        badge={book.pages.length > seen}
+        onClick={show}
+      />
       <NotebookViewer book={book} open={open} onClose={() => setOpen(false)} />
-    </>
+    </div>
   )
 }
 

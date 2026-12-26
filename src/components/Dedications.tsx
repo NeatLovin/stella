@@ -7,13 +7,11 @@ import { formatShort } from '../lib/dates'
 import { otherOf, readMe, writeMe } from '../lib/me'
 import { SPRING } from '../lib/motion'
 import { parseSpotify } from '../lib/spotify'
+import { Tile } from './NousHub'
 import { BottomSheet } from './BottomSheet'
 import { SongPlayer } from './SongPlayer'
 
 // Dédicaces : l'un envoie une chanson Spotify et un petit mot, l'autre la découvre sur l'accueil.
-
-const MEDAL =
-  'relative flex shrink-0 items-center justify-center overflow-hidden rounded-full border border-glow/30 bg-[radial-gradient(circle_at_50%_40%,#18225a,#0e1640_70%)] shadow-[0_0_28px_rgba(46,91,255,.25)]'
 
 const useNames = () => {
   const { his_name, her_name } = useSettings()
@@ -90,27 +88,19 @@ export function DedicationInbox() {
 }
 
 /** Bouton de l'accueil : dédier une chanson, et revoir toutes les dédicaces */
-export function DedicationsButton() {
+/** Tuile « Dédicaces » : pastille quand une chanson attend d'être écoutée */
+export function DedicationsTile() {
   const [open, setOpen] = useState(false)
+  const { data } = useLoad(api.getDedications, 'dedications')
+  const me = readMe()
+  const waiting = (data ?? []).filter((d) => !d.seen_at && d.author !== me).length
   return (
-    <>
-      <button
-        type="button"
-        onClick={() => setOpen(true)}
-        className="press group mt-4 flex items-center gap-4 self-start rounded-full py-1 pr-5 pl-1 text-left hover:bg-white/5"
-      >
-        <span className={`${MEDAL} h-16 w-16 text-3xl transition-transform duration-300 group-hover:-translate-y-0.5 group-hover:-rotate-6`} aria-hidden>
-          💌
-        </span>
-        <span>
-          <span className="block font-display text-xl leading-tight">Dédicaces</span>
-          <span className="block text-sm text-mist">Dédier une chanson</span>
-        </span>
-      </button>
+    <div>
+      <Tile icon="💌" label="Dédicaces" badge={waiting || undefined} onClick={() => setOpen(true)} />
       <BottomSheet open={open} onClose={() => setOpen(false)} label="Dédicaces">
         {open && <DedicationsPanel />}
       </BottomSheet>
-    </>
+    </div>
   )
 }
 

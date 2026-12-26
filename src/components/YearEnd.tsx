@@ -22,6 +22,8 @@ import {
 import { AdventCalendar } from './Advent'
 import { Fireworks, type FireworksHandle } from './Fireworks'
 import { Recap } from './Recap'
+import { BottomSheet } from './BottomSheet'
+import { Tile } from './NousHub'
 
 /** Premier décembre de Stella : pas d'archive avant */
 const FIRST_YEAR = 2026
@@ -38,8 +40,8 @@ function useNow(ms: number) {
 // ---------- Carte de l'accueil ----------
 
 /**
- * Fin d'année sur l'accueil : le 31 décembre (récap + vœux à 23 h), la première semaine de janvier
- * (« Bonne année »), puis une archive discrète du décembre passé jusqu'au suivant.
+ * Carte « À la une » de fin d'année : le 31 décembre (récap + vœux à 23 h) et la première semaine
+ * de janvier (« Bonne année »). Ensuite, c'est la tuile « Décembre » qui prend le relais.
  */
 export function YearEndCard() {
   const now = useNow(15_000)
@@ -72,21 +74,7 @@ export function YearEndCard() {
     </>
   )
 
-  if (phase === 'archive') {
-    return (
-      <>
-        <div className="glass mt-8 self-start rounded-[1.4rem] px-4 py-3">
-          <p className="font-display text-xl leading-tight">🎄 Notre décembre {year}</p>
-          <div className="mt-2 flex flex-wrap gap-2 text-sm">
-            <Chip onClick={() => setRecap(true)}>✦ Notre {year}</Chip>
-            <Chip onClick={() => setCalendar(true)}>Le calendrier</Chip>
-            <Chip onClick={openWishes}>Nos vœux</Chip>
-          </div>
-        </div>
-        {overlays}
-      </>
-    )
-  }
+  if (phase === 'archive') return null
 
   const eve = phase === 'eve'
   const newRecap = eve && !recapSeen(year)
@@ -145,6 +133,54 @@ export function YearEndCard() {
       </div>
       {overlays}
     </>
+  )
+}
+
+/** Tuile « Décembre » (après la première semaine de janvier) : calendrier, récap et vœux à relire */
+export function DecemberTile() {
+  const today = toISO(new Date())
+  const phase = yearEndPhase(today)
+  const year = endingYear(today)
+  const [menu, setMenu] = useState(false)
+  const [recap, setRecap] = useState(false)
+  const [night, setNight] = useState(false)
+  const [calendar, setCalendar] = useState(false)
+  if (phase !== 'archive' || year < FIRST_YEAR) return null
+  const pick = (f: (v: boolean) => void) => {
+    setMenu(false)
+    f(true)
+  }
+  return (
+    <div>
+      <Tile icon="🎄" label="Décembre" onClick={() => setMenu(true)} />
+      <BottomSheet open={menu} onClose={() => setMenu(false)} label={`Décembre ${year}`}>
+        <h2 className="font-display text-3xl font-medium">
+          Notre décembre <span className="title-accent italic">{year}</span>
+        </h2>
+        <div className="mt-5 flex flex-col gap-2.5">
+          <Row icon="✦" title={`Notre ${year}`} subtitle="Le récap de notre année" onClick={() => pick(setRecap)} />
+          <Row icon="🎄" title="Le calendrier de l’Avent" subtitle="Relire les 25 cases" onClick={() => pick(setCalendar)} />
+          <Row icon="✨" title="Nos vœux" subtitle={`Pour ${year + 1}`} onClick={() => pick(setNight)} />
+        </div>
+      </BottomSheet>
+      <Recap year={year} open={recap} onClose={() => setRecap(false)} />
+      <NewYearNight year={year} open={night} onClose={() => setNight(false)} />
+      <AdventCalendar year={year} open={calendar} onClose={() => setCalendar(false)} />
+    </div>
+  )
+}
+
+function Row({ icon, title, subtitle, onClick }: { icon: string; title: string; subtitle: string; onClick: () => void }) {
+  return (
+    <button type="button" onClick={onClick} className="press flex items-center gap-4 rounded-2xl border border-white/10 bg-white/5 p-3 text-left hover:bg-white/10">
+      <span className="flex h-11 w-11 items-center justify-center rounded-full bg-gold/10 text-xl text-gold" aria-hidden>
+        {icon}
+      </span>
+      <span>
+        <span className="block font-display text-xl leading-tight">{title}</span>
+        <span className="block text-sm text-mist">{subtitle}</span>
+      </span>
+    </button>
   )
 }
 

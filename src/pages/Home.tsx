@@ -1,23 +1,20 @@
 import { differenceInCalendarDays, intervalToDuration } from 'date-fns'
 import { AnimatePresence, motion } from 'motion/react'
-import { useEffect, useMemo, useRef, useState } from 'react'
-import { Link } from 'react-router-dom'
-import { useSettings, useShowWelcome } from '../context'
+import { useEffect, useMemo, useState } from 'react'
+import { useSettings } from '../context'
 import { Page } from '../components/Page'
 import { PhotoWall } from '../components/PhotoWall'
-import { AdventCard, CouponsCard } from '../components/Advent'
-import { BackupButton } from '../components/Backup'
+import { AdventCard, CouponsTile } from '../components/Advent'
 import { BinaryStar } from '../components/BinaryStar'
-import { DedicationInbox, DedicationsButton } from '../components/Dedications'
+import { DedicationInbox, DedicationsTile } from '../components/Dedications'
 import { Games } from '../components/Games'
-import { LoveRose } from '../components/LoveRose'
-import { IconFlower } from '../components/icons'
 import { MilestoneCelebration } from '../components/MilestoneCelebration'
-import { YearEndCard } from '../components/YearEnd'
-import { NotebookCard } from '../components/Notebook'
+import { Corners, Featured, MilestoneToday, ReasonOfTheDay, Tile } from '../components/NousHub'
+import { NotebookTile } from '../components/Notebook'
+import { SettingsButton } from '../components/Settings'
+import { DecemberTile, YearEndCard } from '../components/YearEnd'
 import { DESKTOP, useMediaQuery } from '../hooks/useMediaQuery'
-import { formatLong, parse, toISO, todayISO } from '../lib/dates'
-import { isGardenOpen } from '../lib/flowers'
+import { formatLong, parse, toISO } from '../lib/dates'
 import { isDecember } from '../lib/advent'
 import { milestoneOn, nextMilestone } from '../lib/milestones'
 import { EASE_OUT, rise, stagger } from '../lib/motion'
@@ -25,24 +22,10 @@ import { EASE_OUT, rise, stagger } from '../lib/motion'
 const plural = (n: number, one: string, many: string) => (n > 1 ? many : one)
 
 export function Home() {
-  const { her_name, his_name, couple_start, welcome, advent_live } = useSettings()
-  const showWelcome = useShowWelcome()
+  const { her_name, his_name, couple_start, advent_live } = useSettings()
   const desktop = useMediaQuery(DESKTOP)
   const [now, setNow] = useState(() => new Date())
-  // Surprise cachée : taper six fois d'affilée sur son prénom fait éclore la fleur « je t'aime »
-  const [flower, setFlower] = useState(false)
   const [party, setParty] = useState(false)
-  const [bump, setBump] = useState(0)
-  const taps = useRef<number[]>([])
-  const tapName = () => {
-    const t = Date.now()
-    taps.current = [...taps.current.filter((x) => t - x < 2000), t]
-    if (taps.current.length >= 3) setBump((b) => b + 1)
-    if (taps.current.length >= 6) {
-      taps.current = []
-      setFlower(true)
-    }
-  }
 
   useEffect(() => {
     const id = setInterval(() => setNow(new Date()), 1000)
@@ -77,33 +60,13 @@ export function Home() {
         animate="show"
       >
         <motion.div className="flex flex-col" variants={stagger(0.09)}>
-          <motion.h1
-            variants={rise}
-            className="font-display glow-text text-[clamp(3.1rem,13.5vw,4.75rem)] lg:text-[clamp(4.5rem,6.2vw,6.5rem)] leading-[0.95] font-medium tracking-tight"
-          >
-            <motion.span
-              key={bump}
-              className="inline-block cursor-default select-none [touch-action:manipulation]"
-              animate={bump ? { scale: [1, 1.05, 1] } : undefined}
-              transition={{ duration: 0.22 }}
-              onClick={tapName}
-            >
+          <motion.div variants={rise} className="relative">
+            <SettingsButton className="absolute -top-1 -right-2 z-10" />
+            <h1 className="font-display glow-text pr-10 text-[clamp(3.1rem,13.5vw,4.75rem)] leading-[0.95] font-medium tracking-tight lg:text-[clamp(4.5rem,6.2vw,6.5rem)]">
               {her_name}
-            </motion.span>
-            <span className="flex items-center gap-3 pl-10 text-glow italic">
-              &amp; {his_name}
-              {/* à partir du 24 décembre, les fleurs se trouvent dans le jardin (onglet « Jardin ») */}
-              {!isGardenOpen() && (
-              <Link
-                to="/fleurs"
-                aria-label="Nos fleurs"
-                className="flex h-11 w-11 items-center justify-center rounded-full bg-glow/10 not-italic text-glow ring-1 ring-glow/30 transition hover:bg-glow/20 hover:shadow-[0_0_24px_rgba(46,91,255,.5)]"
-              >
-                <IconFlower width={22} height={22} />
-              </Link>
-              )}
-            </span>
-          </motion.h1>
+              <span className="block pl-10 text-glow italic">&amp; {his_name}</span>
+            </h1>
+          </motion.div>
           <motion.p variants={rise} className="mt-5 text-mist">
             Ensemble depuis le {formatLong(couple_start)}
           </motion.p>
@@ -140,65 +103,32 @@ export function Home() {
               <sup>e</sup> jour ensemble
             </span>
           </motion.p>
-          {todayMilestone ? (
-            <motion.button
-              variants={rise}
-              type="button"
-              onClick={() => setParty(true)}
-              className="mt-2 self-start text-sm text-gold underline-offset-4 hover:underline"
-            >
-              Aujourd’hui : {todayMilestone.n} {todayMilestone.label} ✦
-            </motion.button>
-          ) : (
-            upcoming &&
-            upcoming.inDays <= 14 && (
-              <motion.p variants={rise} className="mt-2 text-sm text-mist/80">
-                {upcoming.milestone.n} {upcoming.milestone.label} {upcoming.inDays === 1 ? 'demain' : `dans ${upcoming.inDays} jours`}
-              </motion.p>
-            )
-          )}
-          {welcome && (
-            <motion.button
-              variants={rise}
-              type="button"
-              onClick={showWelcome}
-              className="mt-3 self-start text-sm text-glow underline-offset-4 hover:underline"
-            >
-              Relire mon mot
-            </motion.button>
+          {!todayMilestone && upcoming && upcoming.inDays <= 14 && (
+            <motion.p variants={rise} className="mt-2 text-sm text-mist/80">
+              {upcoming.milestone.n} {upcoming.milestone.label} {upcoming.inDays === 1 ? 'demain' : `dans ${upcoming.inDays} jours`}
+            </motion.p>
           )}
 
-          <motion.div variants={rise} className="flex flex-col">
-            <DedicationInbox />
+          {/* Une seule carte, la plus importante du jour (dans cet ordre) */}
+          <motion.div variants={rise}>
+            <Featured>
+              <DedicationInbox />
+              {todayMilestone ? <MilestoneToday label={`${todayMilestone.n} ${todayMilestone.label}`} onOpen={() => setParty(true)} /> : null}
+              {advent_live ? <YearEndCard /> : null}
+              {advent_live && isDecember(today) ? <AdventCard /> : null}
+              <ReasonOfTheDay />
+            </Featured>
           </motion.div>
 
-          {advent_live && (
-            <motion.div variants={rise} className="flex flex-col">
-              <YearEndCard />
-            </motion.div>
-          )}
-
-          {advent_live && isDecember(todayISO()) && (
-            <motion.div variants={rise} className="flex flex-col">
-              <AdventCard />
-            </motion.div>
-          )}
-
-          {/* Dès le 26 décembre : les bons restent utilisables jusqu'à la fin de l'hiver */}
-          {advent_live && (
-            <motion.div variants={rise} className="flex flex-col">
-              <CouponsCard />
-            </motion.div>
-          )}
-
-          <motion.div variants={rise} className="flex flex-col">
-            <NotebookCard />
-            <Games />
-            <DedicationsButton />
-          </motion.div>
-
-          <motion.div variants={rise} className="flex flex-col">
-            <BackupButton />
+          <motion.div variants={rise}>
+            <Corners>
+              <NotebookTile />
+              <Games />
+              <DedicationsTile />
+              {advent_live && <CouponsTile />}
+              {advent_live && <DecemberTile />}
+              <Tile to="/fleurs" icon="🌸" label="Fleurs" />
+            </Corners>
           </motion.div>
         </motion.div>
 
@@ -218,7 +148,6 @@ export function Home() {
           </motion.div>
         )}
       </motion.section>
-      <LoveRose open={flower} onClose={() => setFlower(false)} />
       {todayMilestone && <MilestoneCelebration milestone={todayMilestone} open={party} onClose={() => setParty(false)} />}
     </Page>
   )

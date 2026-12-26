@@ -32,6 +32,7 @@ import { DenyRun } from './DenyRun'
 import { GlaieulFlower } from './GlaieulFlower'
 import { LilyEgg } from './LilyEgg'
 import { JudeShoot } from './JudeShoot'
+import { Tile } from './NousHub'
 
 // ---------- Carte de l'accueil ----------
 
@@ -1672,10 +1673,10 @@ export const couponDeadline = (adventDateISO: string): ISODate => `${Number(adve
 const couponDeadlineLabel = (adventDateISO: string) => `le ${formatLong(couponDeadline(adventDateISO))}`
 
 /**
- * Carte « Mes bons » sur l'accueil dès le 26 décembre : tant qu'il reste des bons à utiliser
+ * Tuile « Bons » de l'accueil dès le 26 décembre : tant qu'il reste des bons à utiliser
  * et jusqu'à la fin de l'hiver. Ouvre la liste des bons et chaque bon, comme dans le calendrier.
  */
-export function CouponsCard() {
+export function CouponsTile() {
   const today = todayISO()
   // De janvier à mars, les bons sont ceux du décembre précédent
   const year = Number(today.slice(5, 7)) <= 3 ? Number(today.slice(0, 4)) - 1 : Number(today.slice(0, 4))
@@ -1714,22 +1715,8 @@ export function CouponsCard() {
   }
 
   return (
-    <>
-      <button
-        type="button"
-        onClick={() => setList(true)}
-        className="press glass mt-8 flex items-center gap-3 self-start rounded-2xl px-5 py-3.5 text-left"
-      >
-        <span className="text-2xl" aria-hidden>
-          🎟️
-        </span>
-        <span>
-          <span className="block font-display text-xl leading-tight">Mes bons</span>
-          <span className="block text-sm text-mist">
-            {left} à utiliser · jusqu’au {formatLong(deadline)}
-          </span>
-        </span>
-      </button>
+    <div>
+      <Tile icon="🎟️" label="Bons" badge={left || undefined} onClick={() => setList(true)} />
       {createPortal(
         <AnimatePresence>
           {(list || selected) && (
@@ -1767,6 +1754,6 @@ export function CouponsCard() {
         </AnimatePresence>,
         document.body,
       )}
-    </>
+    </div>
   )
 }

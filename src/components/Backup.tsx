@@ -3,7 +3,6 @@ import { useState } from 'react'
 import { api } from '../lib/api'
 import { deviceSettings, readableFiles } from '../lib/backupReadable'
 import { todayISO } from '../lib/dates'
-import { BottomSheet } from './BottomSheet'
 
 // Sauvegarde complète : toutes les tables en JSON et tous les fichiers du stockage, dans un seul .zip.
 
@@ -55,25 +54,8 @@ ${missing.length ? `\nTables absentes au moment de la sauvegarde : ${missing.joi
 
 const mb = (n: number) => `${(n / 1024 / 1024).toFixed(n > 10 * 1024 * 1024 ? 0 : 1)} Mo`
 
-export function BackupButton() {
-  const [open, setOpen] = useState(false)
-  return (
-    <>
-      <button
-        type="button"
-        onClick={() => setOpen(true)}
-        className="mt-10 self-start text-xs tracking-wide text-mist/60 underline-offset-4 hover:text-mist hover:underline"
-      >
-        ⤓ Sauvegarde
-      </button>
-      <BottomSheet open={open} onClose={() => setOpen(false)} label="Sauvegarde">
-        {open && <BackupPanel />}
-      </BottomSheet>
-    </>
-  )
-}
-
-function BackupPanel() {
+/** Panneau de sauvegarde (dans les réglages de la page « Nous ») */
+export function BackupPanel() {
   const [step, setStep] = useState<Step>({ phase: 'idle' })
   const busy = step.phase === 'data' || step.phase === 'files' || step.phase === 'zip'
 
@@ -140,7 +122,7 @@ function BackupPanel() {
   return (
     <div className="space-y-5">
       <div>
-        <h2 className="font-display text-3xl">Sauvegarde</h2>
+        <h3 className="font-display text-2xl">Sauvegarde</h3>
         <p className="mt-2 text-mist">
           Télécharge tout Stella dans un seul fichier .zip : souvenirs, bocal, fleurs et leurs messages, mot du jardin de Giverny,
           calendrier de l’Avent, dédicaces, wishlist, ciné, cycle, réglages, toutes les photos et la musique. Une version texte

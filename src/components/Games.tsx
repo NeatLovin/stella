@@ -1,4 +1,5 @@
 import { useState, type ReactNode } from 'react'
+import { Tile } from './NousHub'
 import { BottomSheet } from './BottomSheet'
 import { DenyLogo } from './DenyLogo'
 import { DenyRun, readBest } from './DenyRun'
@@ -16,7 +17,7 @@ function judeStatus() {
   return `${n} ${n > 1 ? 'impacts' : 'impact'}`
 }
 
-/** Bouton « Jeux » de la page « Nous » et le menu des mini-jeux. */
+/** Tuile « Jeux » de la page « Nous » et le menu des mini-jeux. */
 export function Games() {
   const [menu, setMenu] = useState(false)
   const [game, setGame] = useState<'deny' | 'jude' | null>(null)
@@ -32,27 +33,8 @@ export function Games() {
     setVersion((v) => v + 1)
   }
 
-  return (
+  const overlays = (
     <>
-      <button
-        type="button"
-        onClick={() => setMenu(true)}
-        className="press group mt-8 flex items-center gap-4 self-start rounded-full py-1 pr-5 pl-1 text-left hover:bg-white/5"
-      >
-        <span className="flex -space-x-5 transition-transform duration-300 group-hover:-translate-y-0.5 group-hover:[&>*:first-child]:-rotate-6 [&>*]:transition-transform [&>*]:duration-300 group-hover:[&>*:last-child]:rotate-6">
-          <span className={`${MEDAL} z-10 h-16 w-16`}>
-            <DenyLogo className="h-12" festive={festive} />
-          </span>
-          <span className={`${MEDAL} h-16 w-16`}>
-            <JudeThumb key={version} className="h-12 w-12" festive={festive} />
-          </span>
-        </span>
-        <span>
-          <span className="block font-display text-xl leading-tight">Jeux</span>
-          <span className="block text-sm text-mist">Deny · Jude</span>
-        </span>
-      </button>
-
       <BottomSheet open={menu} onClose={() => setMenu(false)} label="Jeux">
         <h2 className="font-display text-3xl font-medium">Jeux</h2>
         <div className="mt-5 flex flex-col gap-3">
@@ -64,7 +46,7 @@ export function Games() {
             <DenyLogo className="h-11" festive={festive} />
           </GameRow>
           <GameRow title="Jude" subtitle={judeStatus()} onClick={() => play('jude')}>
-            <JudeThumb className="h-11 w-11" festive={festive} />
+            <JudeThumb key={version} className="h-11 w-11" festive={festive} />
           </GameRow>
         </div>
       </BottomSheet>
@@ -72,6 +54,13 @@ export function Games() {
       <DenyRun open={game === 'deny'} onClose={close} festive={festive} />
       <JudeShoot open={game === 'jude'} onClose={close} festive={festive} />
     </>
+  )
+
+  return (
+    <div>
+      <Tile icon={<DenyLogo className="h-9" festive={festive} />} label="Jeux" onClick={() => setMenu(true)} />
+      {overlays}
+    </div>
   )
 }
 
