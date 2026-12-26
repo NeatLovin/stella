@@ -68,6 +68,16 @@ create table if not exists public.bucket_list (
   created_at timestamptz not null default now()
 );
 
+-- Vœux d'une année (un par personne) : écrits le soir du 31, relus un an après
+create table if not exists public.year_wishes (
+  year       int  not null,
+  author     text not null check (author in ('him','her')),
+  wish       text not null default '',
+  review     text check (review in ('oui','partiel','non')),
+  created_at timestamptz not null default now(),
+  primary key (year, author)
+);
+
 -- Messages des jalons (clé : 'months-4', 'days-100', 'years-1'…)
 create table if not exists public.milestone_messages (
   key     text primary key,
@@ -155,7 +165,7 @@ create table if not exists public.dedications (
 do $$
 declare t text;
 begin
-  foreach t in array array['settings','timeline_events','reasons','wishlist_items','periods','ovulations','photos','milestone_messages','symptoms','film_categories','films','advent_state','dedications','bucket_list']
+  foreach t in array array['settings','timeline_events','reasons','wishlist_items','periods','ovulations','photos','milestone_messages','symptoms','film_categories','films','advent_state','dedications','bucket_list','year_wishes']
   loop
     execute format('alter table public.%I enable row level security', t);
     execute format('drop policy if exists "authenticated full access" on public.%I', t);

@@ -3,16 +3,16 @@ import { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { useSettings } from '../context'
 import { useDialog } from '../hooks/useDialog'
-import { api, type ReasonAuthor } from '../lib/api'
+import { api, type ReasonAuthor, type WishReview } from '../lib/api'
+import { wishesFor, type YearWishes } from '../lib/wishes'
 import { toISO } from '../lib/dates'
-import { readMe, otherOf } from '../lib/me'
+import { readMe, otherOf, writeMe } from '../lib/me'
 import { EASE_OUT, SPRING_POP } from '../lib/motion'
 import {
   clock,
   endingYear,
   isWishRevealed,
   newYearAt,
-  parseWishes,
   recapSeen,
   untilLabel,
   wishRevealAt,
@@ -37,6 +37,22 @@ function useNow(ms: number) {
   return now
 }
 
+/** Y a-t-il des vœux scellés pour cette année (à relire le 31) ? À partir des vœux 2027. */
+function useReviewable(year: number | null) {
+  const [ok, setOk] = useState(false)
+  useEffect(() => {
+    if (year === null || year <= FIRST_YEAR) return
+    let alive = true
+    wishesFor(year)
+      .then((w) => alive && setOk(Boolean(w.wishes.her || w.wishes.him)))
+      .catch(() => undefined)
+    return () => {
+      alive = false
+    }
+  }, [year])
+  return ok
+}
+
 // ---------- Carte de l'accueil ----------
 
 /**
@@ -51,7 +67,9 @@ export function YearEndCard() {
   const [recap, setRecap] = useState(false)
   const [night, setNight] = useState(false)
   const [calendar, setCalendar] = useState(false)
+  const [review, setReview] = useState(false)
   const [hint, setHint] = useState<string | null>(null)
+  const reviewable = useReviewable(phase === 'eve' || phase === 'new' ? year : null)
 
   useEffect(() => {
     if (!hint) return
@@ -71,6 +89,7 @@ export function YearEndCard() {
       <Recap year={year} open={recap} onClose={() => setRecap(false)} />
       <NewYearNight year={year} open={night} onClose={() => setNight(false)} />
       <AdventCalendar year={year} open={calendar} onClose={() => setCalendar(false)} />
+      <WishReviewSheet year={year} open={review} onClose={() => setReview(false)} />
     </>
   )
 
@@ -112,6 +131,11 @@ export function YearEndCard() {
           >
             {revealed ? (eve ? '✨ Nos vœux sont prêts' : '✨ Nos vœux') : `✨ Nos vœux · à 23 h`}
           </button>
+          {reviewable && (
+            <button type="button" onClick={() => setReview(true)} className="press rounded-full border border-gold/60 bg-gold/10 px-4 py-2 text-sm text-gold">
+              📜 Nos vœux {year}, un an après
+            </button>
+          )}
           {!eve && <Chip onClick={() => setCalendar(true)}>Le calendrier</Chip>}
         </div>
         {eve && !revealed && (
@@ -145,6 +169,8 @@ export function DecemberTile() {
   const [recap, setRecap] = useState(false)
   const [night, setNight] = useState(false)
   const [calendar, setCalendar] = useState(false)
+  const [review, setReview] = useState(false)
+  const reviewable = useReviewable(phase === 'archive' ? year : null)
   if (phase !== 'archive' || year < FIRST_YEAR) return null
   const pick = (f: (v: boolean) => void) => {
     setMenu(false)
@@ -161,11 +187,13 @@ export function DecemberTile() {
           <Row icon="✦" title={`Notre ${year}`} subtitle="Le récap de notre année" onClick={() => pick(setRecap)} />
           <Row icon="🎄" title="Le calendrier de l’Avent" subtitle="Relire les 25 cases" onClick={() => pick(setCalendar)} />
           <Row icon="✨" title="Nos vœux" subtitle={`Pour ${year + 1}`} onClick={() => pick(setNight)} />
+          {reviewable && <Row icon="📜" title={`Nos vœux ${year}`} subtitle="Relus un an après" onClick={() => pick(setReview)} />}
         </div>
       </BottomSheet>
       <Recap year={year} open={recap} onClose={() => setRecap(false)} />
       <NewYearNight year={year} open={night} onClose={() => setNight(false)} />
       <AdventCalendar year={year} open={calendar} onClose={() => setCalendar(false)} />
+      <WishReviewSheet year={year} open={review} onClose={() => setReview(false)} />
     </div>
   )
 }
@@ -192,6 +220,207 @@ function Chip({ onClick, children }: { onClick: () => void; children: React.Reac
   )
 }
 
+// ---------- Les vœux, un an après ----------
+
+const REVIEWS: { id: WishReview; label: string }[] = [
+  { id: 'oui', label: 'Réalisé ✦' },
+  { id: 'partiel', label: 'En partie' },
+  { id: 'non', label: 'Pas encore' },
+]
+
+/**
+ * Le soir du 31 : on relit les vœux de l'année qui se termine (réalisés ? en partie ? pas encore ?),
+ * puis chacun scelle son vœu pour l'année suivante (dévoilé à 23 h avec le compte à rebours).
+ */
+function WishReviewSheet({ year, open, onClose }: { year: number; open: boolean; onClose: () => void }) {
+  const root = useRef<HTMLDivElement>(null)
+  const { her_name, his_name } = useSettings()
+  const [data, setData] = useState<YearWishes | null>(null)
+  const [next, setNext] = useState<Partial<Record<ReasonAuthor, boolean>>>({})
+  const [me, setMe] = useState<ReasonAuthor | null>(readMe)
+  const [draft, setDraft] = useState('')
+  const [mine, setMine] = useState<string | null>(null)
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  useDialog(open, root, onClose)
+  const nameOf = (a: ReasonAuthor) => (a === 'her' ? her_name || 'Elle' : his_name || 'Lui')
+
+  useEffect(() => {
+    if (!open) return
+    let alive = true
+    setError(null)
+    Promise.all([wishesFor(year), api.getYearWishes(year + 1)])
+      .then(([w, n]) => {
+        if (!alive) return
+        setData(w)
+        setNext(Object.fromEntries(n.filter((r) => r.wish).map((r) => [r.author, true])))
+        const m = readMe()
+        setMine(n.find((r) => r.author === m)?.wish || null)
+      })
+      .catch((e) => alive && setError(e instanceof Error ? e.message : String(e)))
+    return () => {
+      alive = false
+    }
+  }, [open, year])
+
+  const review = async (a: ReasonAuthor, r: WishReview) => {
+    if (!data) return
+    const value = data.reviews[a] === r ? null : r
+    setData({ ...data, reviews: { ...data.reviews, [a]: value } })
+    try {
+      // le texte du vœu est recopié avec la relecture (s'il venait du calendrier)
+      await api.saveYearWish(year, a, { wish: data.wishes[a] ?? '', review: value })
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e))
+    }
+  }
+  const seal = async () => {
+    if (!me || !draft.trim()) return
+    setBusy(true)
+    setError(null)
+    try {
+      await api.saveYearWish(year + 1, me, { wish: draft.trim() })
+      setMine(draft.trim())
+      setNext((n) => ({ ...n, [me]: true }))
+      setDraft('')
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e))
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const authors = me ? ([me, otherOf(me)] as const) : (['her', 'him'] as const)
+  const listed = authors.filter((a) => data?.wishes[a])
+  const done = listed.filter((a) => data?.reviews[a] === 'oui').length
+  const other = me ? otherOf(me) : null
+
+  return createPortal(
+    <AnimatePresence>
+      {open && (
+        <motion.div
+          ref={root}
+          role="dialog"
+          aria-modal
+          aria-label={`Nos vœux ${year}, un an après`}
+          tabIndex={-1}
+          className="fixed inset-0 z-[64] overflow-y-auto bg-[radial-gradient(ellipse_at_50%_0%,#18225a,#070b24_70%)] outline-none"
+          initial={{ opacity: 0 }}
+          animate={{ opacity: 1 }}
+          exit={{ opacity: 0 }}
+        >
+          <div className="mx-auto flex min-h-full max-w-[34rem] flex-col px-5 pt-[max(0.75rem,env(safe-area-inset-top))] pb-[max(2rem,env(safe-area-inset-bottom))]">
+            <div className="flex justify-end">
+              <button
+                type="button"
+                onClick={onClose}
+                aria-label="Fermer"
+                className="press flex h-11 w-11 items-center justify-center rounded-full text-2xl leading-none text-mist hover:bg-white/5 hover:text-starlight"
+              >
+                ×
+              </button>
+            </div>
+
+            <p className="text-[0.7rem] tracking-[0.42em] text-gold uppercase">✦ Un an après</p>
+            <h2 className="font-display mt-2 text-[2.3rem] leading-tight">
+              Nos vœux <span className="title-accent italic">{year}</span>
+            </h2>
+            <p className="mt-2 text-mist">Il y a un an, on avait scellé ces vœux. Alors, on les a réalisés ?</p>
+
+            {error && <p className="mt-4 text-sm text-rose">{error}</p>}
+            {!data && !error && <p className="mt-8 text-mist">On ouvre les enveloppes…</p>}
+            {data && listed.length === 0 && <p className="mt-8 text-mist">Aucun vœu n’avait été scellé pour {year}.</p>}
+
+            <div className="mt-6 space-y-4">
+              {data &&
+                listed.map((a, i) => (
+                  <motion.div
+                    key={a}
+                    className="rounded-2xl border border-gold/35 bg-night/60 px-5 py-5"
+                    initial={{ opacity: 0, y: 14 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    transition={{ delay: 0.15 + i * 0.2, duration: 0.5, ease: EASE_OUT }}
+                  >
+                    <p className="text-xs tracking-[0.3em] text-gold uppercase">{a === me ? 'Ton vœu' : `Le vœu de ${nameOf(a)}`}</p>
+                    <p className="font-display mt-2 text-[1.2rem] leading-snug whitespace-pre-line">{data.wishes[a]}</p>
+                    <div className="mt-4 flex flex-wrap gap-2" role="group" aria-label="Réalisé ?">
+                      {REVIEWS.map((r) => (
+                        <button
+                          key={r.id}
+                          type="button"
+                          aria-pressed={data.reviews[a] === r.id}
+                          onClick={() => void review(a, r.id)}
+                          className={`press rounded-full border px-3.5 py-1.5 text-sm ${
+                            data.reviews[a] === r.id ? (r.id === 'oui' ? 'border-gold bg-gold text-night' : 'border-glow bg-glow/15 text-starlight') : 'border-white/15 text-mist'
+                          }`}
+                        >
+                          {r.label}
+                        </button>
+                      ))}
+                    </div>
+                  </motion.div>
+                ))}
+            </div>
+            {listed.length > 0 && done === listed.length && (
+              <motion.p className="mt-4 text-center text-gold" initial={{ scale: 0.8, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} transition={SPRING_POP}>
+                {listed.length > 1 ? 'Tous nos vœux se sont réalisés ✦' : 'Vœu réalisé ✦'}
+              </motion.p>
+            )}
+
+            <div className="mt-10 border-t border-white/10 pt-8">
+              <p className="text-[0.7rem] tracking-[0.42em] text-gold uppercase">✦ Et maintenant</p>
+              <h3 className="font-display mt-2 text-[1.8rem] leading-tight">
+                Nos vœux pour <span className="title-accent italic">{year + 1}</span>
+              </h3>
+              <p className="mt-2 text-sm text-mist">Chacun scelle le sien sur son téléphone. Ils se dévoilent ensemble à 23 h, avant minuit.</p>
+
+              {!me ? (
+                <div className="mt-4 flex items-center gap-2 text-sm text-mist">
+                  C’est
+                  {(['him', 'her'] as const).map((a) => (
+                    <button
+                      key={a}
+                      type="button"
+                      onClick={() => {
+                        writeMe(a)
+                        setMe(a)
+                      }}
+                      className="press rounded-full border border-white/15 px-3 py-1 text-starlight hover:border-glow"
+                    >
+                      {nameOf(a)}
+                    </button>
+                  ))}
+                  qui écrit ?
+                </div>
+              ) : mine ? (
+                <p className="mt-4 rounded-2xl border border-gold/35 bg-gold/[0.06] px-4 py-3 text-sm">
+                  Ton vœu pour {year + 1} est scellé ✦{' '}
+                  <span className="text-mist">({other && next[other] ? `${nameOf(other)} a aussi scellé le sien` : `${other ? nameOf(other) : 'L’autre'} n’a pas encore écrit le sien`})</span>
+                </p>
+              ) : (
+                <div className="mt-4 space-y-3">
+                  <textarea
+                    value={draft}
+                    onChange={(e) => setDraft(e.target.value)}
+                    rows={4}
+                    placeholder={`Mon vœu pour ${year + 1}…`}
+                    aria-label={`Ton vœu pour ${year + 1}`}
+                    className="field w-full resize-none"
+                  />
+                  <button type="button" className="btn-primary" disabled={busy || !draft.trim()} onClick={() => void seal()}>
+                    Sceller mon vœu ✦
+                  </button>
+                </div>
+              )}
+            </div>
+          </div>
+        </motion.div>
+      )}
+    </AnimatePresence>,
+    document.body,
+  )
+}
+
 // ---------- La nuit du Nouvel An ----------
 
 /** Plein écran : les deux vœux, le compte à rebours jusqu'à minuit, puis le feu d'artifice. */
@@ -210,12 +439,8 @@ function NewYearNight({ year, open, onClose }: { year: number; open: boolean; on
     if (!open) return
     let alive = true
     setError(false)
-    Promise.all([api.getAdventDays(year), api.getAdventState(year)])
-      .then(([days, state]) => {
-        if (!alive) return
-        const day = days.find((d) => d.kind === 'voeu')
-        setWishes(parseWishes(day ? state.find((s) => s.date === day.date)?.answer : null))
-      })
+    wishesFor(year + 1)
+      .then((w) => alive && setWishes(w.wishes))
       .catch(() => alive && setError(true))
     return () => {
       alive = false

@@ -1,5 +1,5 @@
 // Données fictives en mémoire pour développer sans Supabase (npm run demo, mot de passe « demo »).
-import type { Api, BucketItem, Dedication, Photo, Reason, ReasonAuthor, TimelineEvent, WishlistItem } from './api'
+import type { Api, BucketItem, YearWish, Dedication, Photo, Reason, ReasonAuthor, TimelineEvent, WishlistItem } from './api'
 import type { Ovulation, Period } from './cycle'
 import type { AdventDay, AdventKind, AdventState } from './advent'
 import type { Film, FilmCategory } from './films'
@@ -134,6 +134,11 @@ export function createDemoApi(): Api {
     }))
   // Quelques cases déjà vécues : deux bons ouverts (un utilisé) et les deux vœux scellés
   const ay = endingYear(today)
+  // Vœux par année (les vœux de l'an prochain s'écrivent le soir du 31)
+  let yearWishes: YearWish[] = [
+    { year: endingYear(today), author: 'her', wish: 'Vœu de démonstration écrit il y a un an, par elle.', review: null },
+    { year: endingYear(today), author: 'him', wish: 'Vœu de démonstration écrit il y a un an, par lui.', review: null },
+  ]
   // Liste d'activités : quelques envies génériques
   let bucket: BucketItem[] = [
     { id: uid(), title: 'Un week-end dans une ville qu’on ne connaît pas', category: 'voyage', author: 'her', done_at: null, created_at: `${plusDays(today, -20)}T10:00:00Z` },
@@ -381,6 +386,13 @@ export function createDemoApi(): Api {
     },
     async getNotebook() {
       return demoNotebook()
+    },
+    async getYearWishes(year) {
+      return yearWishes.filter((w) => w.year === year)
+    },
+    async saveYearWish(year, author, patch) {
+      const cur = yearWishes.find((w) => w.year === year && w.author === author) ?? { year, author, wish: '', review: null }
+      yearWishes = [...yearWishes.filter((w) => !(w.year === year && w.author === author)), { ...cur, ...patch }]
     },
     async getBucket() {
       return [...bucket]

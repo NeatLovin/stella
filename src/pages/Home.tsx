@@ -115,7 +115,7 @@ export function Home() {
             <Featured>
               <DedicationInbox />
               {todayMilestone ? <MilestoneToday label={`${todayMilestone.n} ${todayMilestone.label}`} onOpen={() => setParty(true)} /> : null}
-              {advent_live ? <YearEndCard /> : null}
+              <YearEndCard />
               {advent_live && isDecember(today) ? <AdventCard /> : null}
               <ReasonOfTheDay />
             </Featured>

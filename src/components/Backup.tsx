@@ -22,6 +22,7 @@ const TABLES = [
   'advent_state',
   'dedications',
   'bucket_list',
+  'year_wishes',
 ] as const
 
 type Step =

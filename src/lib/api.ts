@@ -69,6 +69,15 @@ export interface BucketItem {
   created_at: string
 }
 
+/** Vœux pour une année (un par personne), relus un an après */
+export type WishReview = 'oui' | 'partiel' | 'non'
+export interface YearWish {
+  year: number
+  author: ReasonAuthor
+  wish: string
+  review: WishReview | null
+}
+
 /** Cahier scanné : couverture, dos et pages dans l'ordre (p01, p02…) */
 export interface Notebook {
   cover: string | null
@@ -157,6 +166,8 @@ export interface Api {
   exportTables(tables: readonly string[]): Promise<{ data: Record<string, unknown[]>; missing: string[] }>
   /** Sauvegarde : chemins de tous les fichiers du stockage privé */
   listFiles(): Promise<string[]>
+  getYearWishes(year: number): Promise<YearWish[]>
+  saveYearWish(year: number, author: ReasonAuthor, patch: { wish?: string; review?: WishReview | null }): Promise<void>
   getBucket(): Promise<BucketItem[]>
   addBucket(item: Pick<BucketItem, 'title' | 'category' | 'author'>): Promise<void>
   updateBucket(id: string, patch: Partial<Pick<BucketItem, 'title' | 'category' | 'done_at'>>): Promise<void>
@@ -402,6 +413,12 @@ function createSupabaseApi(): Api {
       }
       await walk('')
       return out.filter((p) => !p.endsWith('.emptyFolderPlaceholder'))
+    },
+    async getYearWishes(year) {
+      return check(await sb.from('year_wishes').select('year, author, wish, review').eq('year', year)) as YearWish[]
+    },
+    async saveYearWish(year, author, patch) {
+      check(await sb.from('year_wishes').upsert({ year, author, ...patch }, { onConflict: 'year,author' }))
     },
     async getBucket() {
       return check(await sb.from('bucket_list').select('id, title, category, author, done_at, created_at').order('created_at')) as BucketItem[]
