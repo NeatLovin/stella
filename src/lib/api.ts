@@ -57,6 +57,13 @@ export type TimelineInput = Pick<TimelineEvent, 'date_start' | 'date_end' | 'tit
 /** Qui a écrit la raison : lui (pour elle) ou elle (pour lui) */
 export type ReasonAuthor = 'him' | 'her'
 
+/** Cahier scanné : couverture, dos et pages dans l'ordre (p01, p02…) */
+export interface Notebook {
+  cover: string | null
+  back: string | null
+  pages: string[]
+}
+
 export interface Reason {
   id: string
   text: string
@@ -138,6 +145,8 @@ export interface Api {
   exportTables(tables: readonly string[]): Promise<{ data: Record<string, unknown[]>; missing: string[] }>
   /** Sauvegarde : chemins de tous les fichiers du stockage privé */
   listFiles(): Promise<string[]>
+  /** Son cahier scanné (stockage privé, dossier cahier/) : liens signés, ou null s'il n'y est pas */
+  getNotebook(): Promise<Notebook | null>
   downloadFile(path: string): Promise<Blob>
   getFilmCategories(): Promise<FilmCategory[]>
   getFilms(): Promise<Film[]>
@@ -377,6 +386,22 @@ function createSupabaseApi(): Api {
       }
       await walk('')
       return out.filter((p) => !p.endsWith('.emptyFolderPlaceholder'))
+    },
+    async getNotebook() {
+      const entries = check(await sb.storage.from(BUCKET).list('cahier', { limit: 1000, sortBy: { column: 'name', order: 'asc' } })) ?? []
+      const names = entries.filter((e) => e.id).map((e) => e.name)
+      const pages = names.filter((n) => /^p\d+\./.test(n)).sort((a, b) => parseInt(a.slice(1)) - parseInt(b.slice(1)))
+      if (!pages.length) return null
+      const cover = names.find((n) => n.startsWith('couverture.')) ?? null
+      const back = names.find((n) => n.startsWith('dos.')) ?? null
+      const paths = [...pages, cover, back].filter((n): n is string => !!n).map((n) => `cahier/${n}`)
+      const data = check(await sb.storage.from(BUCKET).createSignedUrls(paths, 60 * 60 * 6)) ?? []
+      const url = Object.fromEntries(data.map((d) => [d.path, d.signedUrl]))
+      return {
+        cover: cover ? (url[`cahier/${cover}`] ?? null) : null,
+        back: back ? (url[`cahier/${back}`] ?? null) : null,
+        pages: pages.map((n) => url[`cahier/${n}`]).filter((u): u is string => !!u),
+      }
     },
     async downloadFile(path) {
       return check(await sb.storage.from(BUCKET).download(path)) as Blob

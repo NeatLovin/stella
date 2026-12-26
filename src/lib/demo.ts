@@ -6,6 +6,7 @@ import type { Film, FilmCategory } from './films'
 import { isEmptyEntry, type SymptomEntry } from './symptoms'
 import { plusDays, todayISO } from './dates'
 import { endingYear } from './newyear'
+import { demoNotebook } from './demoNotebook'
 
 const uid = () => crypto.randomUUID()
 const wait = () => new Promise((r) => setTimeout(r, 150))
@@ -369,6 +370,9 @@ export function createDemoApi(): Api {
     },
     async listFiles() {
       return []
+    },
+    async getNotebook() {
+      return demoNotebook()
     },
     async downloadFile() {
       return new Blob()

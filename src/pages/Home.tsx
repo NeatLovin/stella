@@ -14,6 +14,7 @@ import { LoveRose } from '../components/LoveRose'
 import { IconFlower } from '../components/icons'
 import { MilestoneCelebration } from '../components/MilestoneCelebration'
 import { YearEndCard } from '../components/YearEnd'
+import { NotebookCard } from '../components/Notebook'
 import { DESKTOP, useMediaQuery } from '../hooks/useMediaQuery'
 import { formatLong, parse, toISO, todayISO } from '../lib/dates'
 import { isGardenOpen } from '../lib/flowers'
@@ -191,6 +192,7 @@ export function Home() {
           )}
 
           <motion.div variants={rise} className="flex flex-col">
+            <NotebookCard />
             <Games />
             <DedicationsButton />
           </motion.div>
