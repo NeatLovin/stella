@@ -1,9 +1,10 @@
 import { motion, useReducedMotion } from 'motion/react'
 import { useEffect } from 'react'
-import { SIGNATURE, SIGNATURE_H, SIGNATURE_W } from '../lib/signature'
 
-// Écran de chargement : sa signature (★S) s'écrit de gauche à droite, s'allume, puis « Stella » apparaît
-// lettre par lettre. À la sortie, la signature s'envole en grandissant pendant que l'écran se dissout.
+// Écran de chargement : l'étoile se dessine, s'allume, puis « Stella » apparaît lettre par lettre.
+// À la sortie, l'étoile s'envole en grandissant pendant que l'écran se dissout.
+
+const STAR = 'M32 8 C34 24 40 30 56 32 C40 34 34 40 32 56 C30 40 24 34 8 32 C24 30 30 24 32 8 Z'
 const WORD = 'Stella'
 
 // Petites étoiles du fond, toujours aux mêmes places
@@ -51,7 +52,7 @@ export function Splash() {
       <motion.div
         aria-hidden
         className="relative h-28 w-28"
-        initial={reduced ? { opacity: 0 } : { rotate: -8, scale: 0.85 }}
+        initial={reduced ? { opacity: 0 } : { rotate: -45, scale: 0.7 }}
         animate={reduced ? { opacity: 1 } : { rotate: 0, scale: 1 }}
         transition={reduced ? { duration: 0.3 } : { type: 'spring', damping: 14, stiffness: 60, delay: 0.1 }}
         exit={
@@ -68,28 +69,30 @@ export function Splash() {
             reduced ? { duration: 0.3 } : { delay: 0.75, duration: 2.4, repeat: Infinity, repeatType: 'mirror', ease: 'easeInOut' }
           }
         />
-        <svg viewBox={`-4 -4 ${SIGNATURE_W + 8} ${SIGNATURE_H + 8}`} className="relative h-full w-full overflow-visible">
-          <defs>
-            {/* L'écriture : un masque qui s'élargit de gauche à droite */}
-            <clipPath id="splash-write">
-              <motion.rect
-                x={-4}
-                y={-4}
-                height={SIGNATURE_H + 8}
-                initial={{ width: reduced ? SIGNATURE_W + 8 : 0 }}
-                animate={{ width: SIGNATURE_W + 8 }}
-                transition={{ duration: reduced ? 0 : 1, ease: [0.45, 0, 0.3, 1], delay: 0.15 }}
-              />
-            </clipPath>
-          </defs>
+        <svg viewBox="0 0 64 64" className="relative h-full w-full overflow-visible">
           <motion.path
-            d={SIGNATURE}
-            fillRule="evenodd"
-            clipPath="url(#splash-write)"
-            initial={{ fill: '#7DA2FF' }}
-            animate={{ fill: reduced ? '#F4F6FF' : ['#7DA2FF', '#7DA2FF', '#F4F6FF'] }}
-            transition={{ duration: reduced ? 0 : 1.6, times: [0, 0.7, 1] }}
-            style={{ filter: 'drop-shadow(0 0 5px rgb(125 162 255 / 0.85))' }}
+            d={STAR}
+            stroke="#7DA2FF"
+            strokeWidth={1.2}
+            strokeLinejoin="round"
+            fill="#7DA2FF"
+            initial={reduced ? { pathLength: 1, fillOpacity: 1 } : { pathLength: 0, fillOpacity: 0 }}
+            animate={{ pathLength: 1, fillOpacity: 1 }}
+            transition={{
+              pathLength: { duration: 0.9, ease: 'easeInOut' },
+              fillOpacity: { delay: 0.7, duration: 0.5, ease: 'easeOut' },
+            }}
+            style={{ filter: 'drop-shadow(0 0 6px rgb(125 162 255 / 0.8))' }}
+          />
+          <motion.circle
+            cx="32"
+            cy="32"
+            r="4"
+            fill="#F4F6FF"
+            initial={{ scale: reduced ? 1 : 0 }}
+            animate={{ scale: 1 }}
+            transition={{ delay: reduced ? 0 : 1, type: 'spring', damping: 8, stiffness: 260 }}
+            style={{ transformOrigin: '32px 32px', filter: 'drop-shadow(0 0 4px #F4F6FF)' }}
           />
         </svg>
       </motion.div>
