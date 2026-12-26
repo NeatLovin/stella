@@ -1,10 +1,11 @@
 import { motion } from 'motion/react'
 import { Children, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
-import { Link } from 'react-router-dom'
+import { Link, useLocation } from 'react-router-dom'
 import { useSettings } from '../context'
 import { useLoad } from '../hooks/useLoad'
 import { api } from '../lib/api'
 import { todayISO } from '../lib/dates'
+import { useNewBadges } from '../lib/newness'
 import { EASE_OUT } from '../lib/motion'
 
 // Page « Nous » rangée : une seule carte « À la une » (celle du jour) et une grille « Nos coins ».
@@ -67,6 +68,13 @@ export function Corners({ children }: { children: ReactNode }) {
       <div className="grid max-w-[22rem] grid-cols-3 gap-x-2 gap-y-3 [&>*:empty]:hidden">{children}</div>
     </section>
   )
+}
+
+/** Tuile « Nos projets » : pastille quand l'autre a ajouté une envie */
+export function ProjectsTile() {
+  const location = useLocation()
+  const badges = useNewBadges(location.pathname)
+  return <Tile to="/projets" icon="🗺️" label="Nos projets" badge={badges.projets} />
 }
 
 // ---------- À la une ----------

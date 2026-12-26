@@ -17,6 +17,7 @@ import { EASE_OUT } from './lib/motion'
 import { Cine } from './pages/Cine'
 import { Cycle } from './pages/Cycle'
 import { Flowers } from './pages/Flowers'
+import { Projects } from './pages/Projects'
 import { FlowerPreview } from './pages/FlowerPreview'
 import { Garden } from './pages/Garden'
 import { Home } from './pages/Home'
@@ -119,6 +120,7 @@ function AnimatedRoutes() {
           <Route path="/cine" element={<Cine />} />
           <Route path="/cycle" element={<Cycle />} />
           <Route path="/fleurs" element={<Flowers />} />
+          <Route path="/projets" element={<Projects />} />
           <Route path="/nymphea" element={<FlowerPreview />} />
           <Route path="/jardin" element={<Garden />} />
           <Route path="*" element={<Navigate to="/" replace />} />

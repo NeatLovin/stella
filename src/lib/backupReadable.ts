@@ -137,6 +137,16 @@ export function readableFiles(data: Tables): Record<string, string> {
       .map((w) => `${w.offered ? '✓' : '•'} ${s(w.name)}${w.url ? `\n  ${s(w.url)}` : ''}`)
       .join('\n')
 
+  // Nos projets
+  const cat: Record<string, string> = { voyage: '🌍', sortie: '🌙', maison: '🏠', defi: '🎯' }
+  const bucket = rows(data, 'bucket_list').sort((a, b) => s(a.created_at).localeCompare(s(b.created_at)))
+  out['projets.txt'] =
+    rule('Nos projets') +
+    '\n' +
+    bucket
+      .map((b) => `${b.done_at ? '✓' : '•'} ${cat[s(b.category)] ?? ''} ${s(b.title)}  (${who(b.author)}${b.done_at ? `, fait le ${day(b.done_at)}` : ''})`)
+      .join('\n')
+
   // Ciné
   const films = rows(data, 'films')
   out['films.txt'] =

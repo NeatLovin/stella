@@ -91,9 +91,9 @@ export function TabBar() {
                       className="absolute top-1.5 right-[calc(50%-1rem)] h-2 w-2 rounded-full bg-gold shadow-[0_0_8px_#ffd98a]"
                     />
                   )}
-                  {to === '/' && adventBadge && (
+                  {to === '/' && (adventBadge || newBadges.projets) && (
                     <span
-                      aria-label="Une étoile du calendrier t’attend"
+                      aria-label="Du nouveau sur la page Nous"
                       className="absolute top-3 right-[calc(50%-1.35rem)] h-2.5 w-2.5 rounded-full bg-gold shadow-[0_0_8px_#ffd98a]"
                     />
                   )}

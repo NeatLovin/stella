@@ -9,7 +9,7 @@ import { BinaryStar } from '../components/BinaryStar'
 import { DedicationInbox, DedicationsTile } from '../components/Dedications'
 import { Games } from '../components/Games'
 import { MilestoneCelebration } from '../components/MilestoneCelebration'
-import { Corners, Featured, MilestoneToday, ReasonOfTheDay, Tile } from '../components/NousHub'
+import { Corners, Featured, MilestoneToday, ProjectsTile, ReasonOfTheDay, Tile } from '../components/NousHub'
 import { NotebookTile } from '../components/Notebook'
 import { SettingsButton } from '../components/Settings'
 import { DecemberTile, YearEndCard } from '../components/YearEnd'
@@ -122,6 +122,7 @@ export function Home() {
 
           <motion.div variants={rise}>
             <Corners>
+              <ProjectsTile />
               <NotebookTile />
               <Games />
               <DedicationsTile />

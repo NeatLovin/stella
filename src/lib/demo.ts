@@ -1,5 +1,5 @@
 // Données fictives en mémoire pour développer sans Supabase (npm run demo, mot de passe « demo »).
-import type { Api, Dedication, Photo, Reason, ReasonAuthor, TimelineEvent, WishlistItem } from './api'
+import type { Api, BucketItem, Dedication, Photo, Reason, ReasonAuthor, TimelineEvent, WishlistItem } from './api'
 import type { Ovulation, Period } from './cycle'
 import type { AdventDay, AdventKind, AdventState } from './advent'
 import type { Film, FilmCategory } from './films'
@@ -134,6 +134,14 @@ export function createDemoApi(): Api {
     }))
   // Quelques cases déjà vécues : deux bons ouverts (un utilisé) et les deux vœux scellés
   const ay = endingYear(today)
+  // Liste d'activités : quelques envies génériques
+  let bucket: BucketItem[] = [
+    { id: uid(), title: 'Un week-end dans une ville qu’on ne connaît pas', category: 'voyage', author: 'her', done_at: null, created_at: `${plusDays(today, -20)}T10:00:00Z` },
+    { id: uid(), title: 'Regarder le lever du soleil en montagne', category: 'sortie', author: 'him', done_at: null, created_at: `${plusDays(today, -15)}T10:00:00Z` },
+    { id: uid(), title: 'Cuisiner un plat d’un autre pays', category: 'maison', author: 'her', done_at: null, created_at: `${plusDays(today, -9)}T10:00:00Z` },
+    { id: uid(), title: 'Apprendre une danse ensemble', category: 'defi', author: 'him', done_at: null, created_at: `${plusDays(today, -5)}T10:00:00Z` },
+    { id: uid(), title: 'Pique-nique au bord du lac', category: 'sortie', author: 'her', done_at: plusDays(today, -30), created_at: `${plusDays(today, -60)}T10:00:00Z` },
+  ]
   let adventState: AdventState[] = [
     { date: `${ay}-12-03`, opened_at: `${ay}-12-03T08:00:00Z`, used_at: null, answer: null },
     { date: `${ay}-12-10`, opened_at: `${ay}-12-10T08:00:00Z`, used_at: `${ay}-12-12T20:00:00Z`, answer: null },
@@ -373,6 +381,18 @@ export function createDemoApi(): Api {
     },
     async getNotebook() {
       return demoNotebook()
+    },
+    async getBucket() {
+      return [...bucket]
+    },
+    async addBucket(item) {
+      bucket = [...bucket, { ...item, id: uid(), done_at: null, created_at: new Date().toISOString() }]
+    },
+    async updateBucket(id, patch) {
+      bucket = bucket.map((b) => (b.id === id ? { ...b, ...patch } : b))
+    },
+    async deleteBucket(id) {
+      bucket = bucket.filter((b) => b.id !== id)
     },
     async downloadFile() {
       return new Blob()

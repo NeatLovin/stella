@@ -3,11 +3,17 @@ import { api } from './api'
 import { readMe } from './me'
 
 // Pastille de nouveauté sur les onglets : quand l'autre ajoute quelque chose (une raison dans le bocal,
-// un souvenir, un vœu, un film), un point doré s'allume sur l'onglet jusqu'à ce qu'on aille voir.
+// un souvenir, un vœu, un film, un projet), un point doré s'allume sur l'onglet jusqu'à ce qu'on aille voir.
 // Chaque appareil retient les éléments qu'il a déjà vus (localStorage) : pas besoin de changer la base.
 
-export type Section = 'timeline' | 'bocal' | 'wishlist' | 'cine'
-export const SECTION_OF_PATH: Record<string, Section> = { '/timeline': 'timeline', '/bocal': 'bocal', '/wishlist': 'wishlist', '/cine': 'cine' }
+export type Section = 'timeline' | 'bocal' | 'wishlist' | 'cine' | 'projets'
+export const SECTION_OF_PATH: Record<string, Section> = {
+  '/timeline': 'timeline',
+  '/bocal': 'bocal',
+  '/wishlist': 'wishlist',
+  '/cine': 'cine',
+  '/projets': 'projets',
+}
 
 const FETCH: Record<Section, () => Promise<string[]>> = {
   timeline: () => api.getTimeline().then((l) => l.map((e) => e.id)),
@@ -19,6 +25,12 @@ const FETCH: Record<Section, () => Promise<string[]>> = {
     }),
   wishlist: () => api.getWishlist().then((l) => l.map((w) => w.id)),
   cine: () => api.getFilms().then((l) => l.map((f) => f.id)),
+  // nos projets : seulement les envies ajoutées par l'autre
+  projets: () =>
+    api.getBucket().then((l) => {
+      const me = readMe()
+      return l.filter((b) => !me || b.author !== me).map((b) => b.id)
+    }),
 }
 const SECTIONS = Object.keys(FETCH) as Section[]
 const key = (s: Section) => `stella.seen.${s}`
@@ -57,7 +69,7 @@ async function markSeen(s: Section) {
 
 /** Pastilles des onglets, mises à jour à l'ouverture, au retour sur l'appli, et en quittant une rubrique */
 export function useNewBadges(pathname: string): Record<Section, boolean> {
-  const [badges, setBadges] = useState<Record<Section, boolean>>({ timeline: false, bocal: false, wishlist: false, cine: false })
+  const [badges, setBadges] = useState<Record<Section, boolean>>({ timeline: false, bocal: false, wishlist: false, cine: false, projets: false })
   const current = SECTION_OF_PATH[Object.keys(SECTION_OF_PATH).find((p) => pathname.startsWith(p)) ?? ''] as Section | undefined
   const currentRef = useRef(current)
   currentRef.current = current

@@ -57,6 +57,18 @@ export type TimelineInput = Pick<TimelineEvent, 'date_start' | 'date_end' | 'tit
 /** Qui a écrit la raison : lui (pour elle) ou elle (pour lui) */
 export type ReasonAuthor = 'him' | 'her'
 
+/** Liste d'activités à faire ensemble */
+export type BucketCategory = 'voyage' | 'sortie' | 'maison' | 'defi'
+export interface BucketItem {
+  id: string
+  title: string
+  category: BucketCategory
+  author: ReasonAuthor
+  /** Date où on l'a fait (null : encore à faire) */
+  done_at: string | null
+  created_at: string
+}
+
 /** Cahier scanné : couverture, dos et pages dans l'ordre (p01, p02…) */
 export interface Notebook {
   cover: string | null
@@ -145,6 +157,10 @@ export interface Api {
   exportTables(tables: readonly string[]): Promise<{ data: Record<string, unknown[]>; missing: string[] }>
   /** Sauvegarde : chemins de tous les fichiers du stockage privé */
   listFiles(): Promise<string[]>
+  getBucket(): Promise<BucketItem[]>
+  addBucket(item: Pick<BucketItem, 'title' | 'category' | 'author'>): Promise<void>
+  updateBucket(id: string, patch: Partial<Pick<BucketItem, 'title' | 'category' | 'done_at'>>): Promise<void>
+  deleteBucket(id: string): Promise<void>
   /** Son cahier scanné (stockage privé, dossier cahier/) : liens signés, ou null s'il n'y est pas */
   getNotebook(): Promise<Notebook | null>
   downloadFile(path: string): Promise<Blob>
@@ -386,6 +402,18 @@ function createSupabaseApi(): Api {
       }
       await walk('')
       return out.filter((p) => !p.endsWith('.emptyFolderPlaceholder'))
+    },
+    async getBucket() {
+      return check(await sb.from('bucket_list').select('id, title, category, author, done_at, created_at').order('created_at')) as BucketItem[]
+    },
+    async addBucket(item) {
+      check(await sb.from('bucket_list').insert(item))
+    },
+    async updateBucket(id, patch) {
+      check(await sb.from('bucket_list').update(patch).eq('id', id))
+    },
+    async deleteBucket(id) {
+      check(await sb.from('bucket_list').delete().eq('id', id))
     },
     async getNotebook() {
       const entries = check(await sb.storage.from(BUCKET).list('cahier', { limit: 1000, sortBy: { column: 'name', order: 'asc' } })) ?? []

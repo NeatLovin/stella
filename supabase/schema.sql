@@ -58,6 +58,16 @@ create table if not exists public.wishlist_items (
 -- Cadeau déjà offert / acheté (barré dans la wishlist)
 alter table public.wishlist_items add column if not exists offered boolean not null default false;
 
+-- Liste d'activités à faire ensemble (cochées quand c'est fait)
+create table if not exists public.bucket_list (
+  id         uuid primary key default gen_random_uuid(),
+  title      text not null,
+  category   text not null default 'sortie' check (category in ('voyage','sortie','maison','defi')),
+  author     text not null check (author in ('him','her')),
+  done_at    date,
+  created_at timestamptz not null default now()
+);
+
 -- Messages des jalons (clé : 'months-4', 'days-100', 'years-1'…)
 create table if not exists public.milestone_messages (
   key     text primary key,
@@ -145,7 +155,7 @@ create table if not exists public.dedications (
 do $$
 declare t text;
 begin
-  foreach t in array array['settings','timeline_events','reasons','wishlist_items','periods','ovulations','photos','milestone_messages','symptoms','film_categories','films','advent_state','dedications']
+  foreach t in array array['settings','timeline_events','reasons','wishlist_items','periods','ovulations','photos','milestone_messages','symptoms','film_categories','films','advent_state','dedications','bucket_list']
   loop
     execute format('alter table public.%I enable row level security', t);
     execute format('drop policy if exists "authenticated full access" on public.%I', t);
