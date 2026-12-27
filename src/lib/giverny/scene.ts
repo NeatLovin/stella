@@ -3,6 +3,8 @@
 // Prototype : bassin, pont, saules, massifs, balade guidée.
 
 import * as THREE from 'three'
+import { buildProps } from './props'
+import { createLife } from './life'
 import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js'
 import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js'
 import { ShaderPass } from 'three/examples/jsm/postprocessing/ShaderPass.js'
@@ -294,10 +296,10 @@ function skyMaterial() {
   return new THREE.ShaderMaterial({
     side: THREE.BackSide,
     depthWrite: false,
-    uniforms: { uTime: { value: 0 } },
+    uniforms: { uTime: { value: 0 }, uSun: { value: SUN_DIR } },
     vertexShader: `varying vec3 vDir; void main() { vDir = normalize(position); gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
     fragmentShader: /* glsl */ `
-      uniform float uTime; varying vec3 vDir;
+      uniform float uTime; uniform vec3 uSun; varying vec3 vDir;
       float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
       float noise(vec2 p) { vec2 i = floor(p), f = fract(p); vec2 u = f * f * (3.0 - 2.0 * f);
         return mix(mix(hash(i), hash(i + vec2(1, 0)), u.x), mix(hash(i + vec2(0, 1)), hash(i + vec2(1, 1)), u.x), u.y); }
@@ -308,6 +310,10 @@ function skyMaterial() {
         float n = noise(p * vec2(2.0, 1.2)) * 0.6 + noise(p * 4.3) * 0.4;
         col = mix(col, vec3(0.98, 0.94, 0.9), smoothstep(0.55, 0.85, n) * 0.5 * (1.0 - h));
         col = mix(col, vec3(0.92, 0.72, 0.8), smoothstep(0.7, 0.9, noise(p * 1.7 + 4.0)) * 0.25);
+        // le soleil de fin d'après-midi : un disque blanc doré et un grand halo chaud
+        float sd = max(dot(normalize(vDir), uSun), 0.0);
+        col = mix(col, vec3(1.0, 0.97, 0.9), smoothstep(0.9985, 0.9993, sd));
+        col += vec3(1.0, 0.82, 0.6) * (pow(sd, 40.0) * 0.28 + pow(sd, 8.0) * 0.05);
         gl_FragColor = vec4(col, 1.0);
         #include <colorspace_fragment>
       }`,
@@ -318,6 +324,39 @@ function skyMaterial() {
  * Filtre « peinture à l'huile » (Kuwahara) : chaque pixel prend la couleur moyenne du quart de voisinage
  * le plus uniforme. Les détails se fondent en aplats de touches, comme sur une toile.
  */
+/** Direction du soleil : bas au-dessus du bassin, vu depuis la maison */
+const SUN_DIR = new THREE.Vector3(-0.32, 0.3, -0.9).normalize()
+
+/**
+ * Rayons de soleil (ordinateur) : chaque pixel accumule la lumière des pixels clairs entre lui et le soleil,
+ * comme la lumière qui passe entre les feuilles des saules.
+ */
+const SunShader = {
+  uniforms: { tDiffuse: { value: null }, uSun: { value: new THREE.Vector2(0.5, 0.5) }, uStrength: { value: 0 }, uAspect: { value: 1 } },
+  vertexShader: `varying vec2 vUv; void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
+  fragmentShader: /* glsl */ `
+    uniform sampler2D tDiffuse; uniform vec2 uSun; uniform float uStrength; uniform float uAspect; varying vec2 vUv;
+    float hash(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
+    void main() {
+      vec3 col = texture2D(tDiffuse, vUv).rgb;
+      vec2 delta = (vUv - uSun) * (0.9 / 28.0);
+      vec2 uv = vUv - delta * hash(vUv * 731.0); // petit décalage aléatoire : pas de bandes
+      float decay = 1.0; float acc = 0.0;
+      for (int i = 0; i < 28; i++) {
+        uv -= delta;
+        vec3 c = texture2D(tDiffuse, clamp(uv, 0.0, 1.0)).rgb;
+        // seule la lumière proche du soleil compte : les rayons partent de lui
+        vec2 d = (uv - uSun) * vec2(uAspect, 1.0);
+        acc += smoothstep(0.7, 0.95, max(c.r, max(c.g, c.b))) * exp(-dot(d, d) * 9.0) * decay;
+        decay *= 0.95;
+      }
+      float l = dot(col, vec3(0.299, 0.587, 0.114));
+      // les rayons se voient sur ce qui est dans l'ombre (feuillages), pas sur le ciel déjà clair
+      col += vec3(1.0, 0.86, 0.62) * acc * (uStrength / 14.0) * (1.0 - smoothstep(0.55, 0.95, l));
+      gl_FragColor = vec4(col, 1.0);
+    }`,
+}
+
 const KuwaharaShader = {
   uniforms: { tDiffuse: { value: null }, uTexel: { value: new THREE.Vector2(1, 1) } },
   vertexShader: `varying vec2 vUv; void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
@@ -386,6 +425,17 @@ const CHIMNEYS = [-6, 5, 13.5] // les trois cheminées de brique
 const SIDE_STAIRS = [-11, 11] // petits escaliers verts devant les portes-fenêtres
 const POTS: [number, number][] = [[-2.05, 24.75], [2.05, 24.75], [-5.6, 25.75], [5.6, 25.75], [-13.4, 25.75], [13.4, 25.75]] // vases bleu et blanc
 const BENCHES: [number, number, number][] = [[-7.6, 25.55, 0], [7.6, 25.55, 0], [-6.4, 24.15, Math.PI], [6.4, 24.15, Math.PI]] // x, z, rotation
+/** Le chevalet de Monet sur la berge, face au bassin ; un banc pour regarder les nymphéas (chapeau de paille posé dessus) ; un arrosoir oublié au bord de l'allée */
+const EASEL = { x: 3.4, z: -5.3, rot: -0.55 }
+const POND_BENCH = { x: -6.2, z: -5.4 }
+const CAN = { x: 1.05, z: 4.2, rot: -0.5 }
+const BOAT = { x: -5.6, z: -13.1, rot: 0.55 }
+const PROP_CLEARINGS = [
+  { x: EASEL.x + 0.1, z: EASEL.z + 0.15, r: 1.3 },
+  { x: POND_BENCH.x - 0.55, z: POND_BENCH.z, r: 0.75 },
+  { x: POND_BENCH.x + 0.55, z: POND_BENCH.z, r: 0.75 },
+  { x: CAN.x, z: CAN.z, r: 0.42 },
+]
 const PERGOLA_Z = HOUSE.z - 1.6
 const ALLEE_LEN = 29 // de z = -4 jusqu'au perron
 /** Bord du jardin : un « super-ovale » (rectangle aux coins arrondis). k = 1 sur le bord. */
@@ -426,6 +476,7 @@ const WILLOWS = [
 function buildGarden(S: Strokes, density: number, stations: StationState[]) {
   const N = (n: number) => Math.round(n * density)
   S.clearings = stations.filter((st) => !STATIONS[st.id].water).map((st) => ({ x: STATIONS[st.id].x, z: STATIONS[st.id].z, r: 0.8 }))
+  S.clearings.push(...PROP_CLEARINGS)
   let seed = 1840
   const r = () => {
     seed = (seed * 16807) % 2147483647
@@ -1370,7 +1421,9 @@ export function startGiverny(
     grp.rotation.y = rot
     scene.add(grp)
   }
+  const props = buildProps(scene, houseMats.green, { easel: EASEL, bench: POND_BENCH, can: CAN, boat: BOAT })
   cleanups.push(() => {
+    props.dispose()
     shellGeos.forEach((g) => g.dispose())
     wallMat.dispose()
     interior.dispose()
@@ -1474,13 +1527,22 @@ export function startGiverny(
   composer.setPixelRatio(paintRatio())
   const renderPass = new RenderPass(scene, camera)
   composer.addPass(renderPass)
+  // ordinateur : rayons de soleil entre les feuilles (avant le filtre « huile », pour qu'ils soient peints aussi)
+  const sunPass = large ? new ShaderPass(SunShader) : null
+  if (sunPass) composer.addPass(sunPass)
   const kuwahara = new ShaderPass(KuwaharaShader)
   composer.addPass(kuwahara)
   const canvasPass = new ShaderPass(CanvasShader)
   composer.addPass(canvasPass)
   composer.addPass(new OutputPass())
 
+  // la vie du jardin : papillons, libellules, hirondelles, ronds dans l'eau, pétales et poussières dorées
+  const life = createLife(scene, { pond: POND, fog, fogNear: 30, fogFar: 110, level: ultra ? 2 : large ? 1 : 0 })
+  const sunWorld = new THREE.Vector3()
+  const camFwd = new THREE.Vector3()
+
   cleanups.push(() => {
+    life.dispose()
     strokes.dispose()
     reflected.dispose()
     mat.dispose()
@@ -1660,6 +1722,9 @@ export function startGiverny(
     if (inPond(x, z, 0.35)) return false
     for (const w of WILLOWS) if ((x - w.x) ** 2 + (z - w.z) ** 2 < 0.45) return false
     if ((x + 3.9) ** 2 + (z - 20.5) ** 2 < 0.5 || (x - 4.1) ** 2 + (z - 14.5) ** 2 < 0.5) return false // troncs des ifs
+    if ((x - EASEL.x) ** 2 + (z - EASEL.z) ** 2 < 0.45) return false // chevalet
+    if ((x - CAN.x) ** 2 + (z - CAN.z) ** 2 < 0.06) return false // arrosoir
+    if (Math.abs(x - POND_BENCH.x) < 1.05 && Math.abs(z - POND_BENCH.z) < 0.4) return false // banc du bassin
     return insideEdge(x, z, 0.97)
   }
   // sur le pont, on reste entre les rambardes
@@ -1827,6 +1892,19 @@ export function startGiverny(
     waterMat.uniforms.uTime.value = t
     ;(sky.material as THREE.ShaderMaterial).uniforms.uTime.value = t
     sky.position.copy(camera.position)
+    life.update(t, (canvas.clientHeight || 1) * renderer.getPixelRatio())
+    props.update(t)
+    if (sunPass) {
+      // position du soleil à l'écran ; les rayons s'effacent quand on lui tourne le dos
+      camera.getWorldDirection(camFwd)
+      const facing = camFwd.dot(SUN_DIR)
+      sunWorld.copy(SUN_DIR).multiplyScalar(100).add(camera.position).project(camera)
+      const k = THREE.MathUtils.smoothstep(facing, 0.25, 0.75) * 0.9
+      sunPass.enabled = k > 0.01
+      sunPass.uniforms.uStrength.value = k
+      sunPass.uniforms.uSun.value.set(sunWorld.x * 0.5 + 0.5, sunWorld.y * 0.5 + 0.5)
+      sunPass.uniforms.uAspect.value = camera.aspect
+    }
     // fleurs : halo qui respire, étoile qui flotte ; fleur la plus proche signalée à l'interface
     let nearest: StationId | null = null
     let nd = NEAR * NEAR
