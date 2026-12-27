@@ -16,7 +16,7 @@ export type Phase =
 
 export const DEFAULT_CYCLE = 28;
 export const DEFAULT_PERIOD = 5;
-const LUTEAL = 14;
+export const LUTEAL = 14;
 const MAX_CYCLES = 6;
 
 export type CycleState =

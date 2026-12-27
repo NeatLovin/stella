@@ -37,7 +37,9 @@ import {
 } from "../lib/cycleInsights";
 import { dailyTip } from "../lib/cycleTips";
 import { EASE_OUT, rise, riseLater, SPRING_POP, stagger } from "../lib/motion";
+import { fertileHeadsUp, fertilityOn, lateAfterCalin, type Fertility } from "../lib/fertility";
 import {
+  CALIN,
   describePattern,
   FLOWS,
   personalTip,
@@ -226,6 +228,9 @@ function CycleContent({
             <motion.div variants={rise}>
               <DailyTip state={state} today={today} patterns={patterns} />
             </motion.div>
+            <motion.div variants={rise}>
+              <FertilityNote state={state} today={today} symptoms={symptoms} />
+            </motion.div>
           </>
         )}
 
@@ -286,6 +291,39 @@ function CycleContent({
           />
         )}
       </BottomSheet>
+    </div>
+  );
+}
+
+/** Fertilité : période fertile qui approche ou en cours, et retard après un ♡ */
+function FertilityNote({ state, today, symptoms }: { state: CycleState; today: ISODate; symptoms: SymptomEntry[] }) {
+  const late = lateAfterCalin(state, symptoms, today);
+  if (late) {
+    return (
+      <div role="status" className="mt-6 rounded-[1.25rem] border border-rose/40 bg-rose/[0.07] px-5 py-4 text-sm leading-relaxed">
+        <p className="font-medium text-starlight">
+          Règles en retard de {late.delay} jours, avec un ♡ {late.fertile ? "pendant la période fertile estimée" : "ce cycle"}.
+        </p>
+        <p className="mt-1.5 text-mist">
+          {late.fertile
+            ? "Le retrait réduit le risque mais ne l’élimine pas. Un test de grossesse urinaire peut rassurer : la plupart sont fiables dès le premier jour de retard, encore plus quelques jours après."
+            : "C’était hors de la période fertile estimée, mais le calendrier n’est jamais une certitude. Si le retard continue, un test de grossesse peut rassurer."}{" "}
+          Le stress, la fatigue ou un voyage peuvent aussi décaler les règles.
+        </p>
+      </div>
+    );
+  }
+  if (state.status !== "ok" || state.phase === "retard") return null;
+  const w = fertileHeadsUp(state, today);
+  if (!w) return null;
+  return (
+    <div className="mt-6 rounded-[1.25rem] border border-teal/35 bg-teal/[0.06] px-5 py-4 text-sm leading-relaxed">
+      <p className="font-medium text-starlight">
+        {w.kind === "now"
+          ? `Période fertile en ce moment, jusqu’au ${formatLong(w.to)}`
+          : `Période fertile dans ${w.inDays} jour${w.inDays > 1 ? "s" : ""} : du ${formatLong(w.from)} au ${formatLong(w.to)}`}
+      </p>
+      <p className="mt-1.5 text-mist">Le risque de grossesse est plus élevé ces jours-là, même avec le retrait. Estimation au calendrier, à prendre avec une marge.</p>
     </div>
   );
 }
@@ -934,7 +972,8 @@ function Calendar({
     setDir(d);
     setOffset((o) => o + d);
   };
-  const noted = useMemo(() => new Set(symptoms.map((x) => x.day)), [symptoms]);
+  const noted = useMemo(() => new Set(symptoms.filter((x) => x.items.some((i) => i !== CALIN) || x.flow || x.note).map((x) => x.day)), [symptoms]);
+  const hearts = useMemo(() => new Set(symptoms.filter((x) => x.items.includes(CALIN)).map((x) => x.day)), [symptoms]);
   const month = addMonths(new Date(), offset);
   const days = eachDayOfInterval({
     start: startOfWeek(startOfMonth(month), { weekStartsOn: 1 }),
@@ -1004,15 +1043,17 @@ function Calendar({
               const mark = markDay(iso, periods, ovulations, state);
               const isToday = iso === today;
               const hasNote = noted.has(iso);
+              const heart = hearts.has(iso);
+              const fert = mark ? null : fertilityOn(iso, state);
               return (
                 <button
                   key={iso}
                   type="button"
                   onClick={() => onSelect(iso)}
-                  aria-label={`${formatLong(iso)}${mark ? `, ${MARK_LABEL[mark]}` : ""}${hasNote ? ", ressenti noté" : ""}`}
+                  aria-label={`${formatLong(iso)}${mark ? `, ${MARK_LABEL[mark]}` : ""}${fert ? `, fertilité ${fert}` : ""}${heart ? ", moment à deux" : ""}${hasNote ? ", ressenti noté" : ""}`}
                   className={`press relative mx-auto flex h-10 w-10 items-center justify-center rounded-full text-[0.95rem] tabular-nums ${
                     inMonth ? "" : "opacity-30"
-                  } ${mark ? MARK_STYLE[mark] : "text-starlight/85 hover:bg-glow/10"} ${
+                  } ${mark ? MARK_STYLE[mark] : fert ? FERTILE_STYLE[fert] : "text-starlight/85 hover:bg-glow/10"} ${
                     isToday
                       ? "ring-2 ring-starlight ring-offset-2 ring-offset-night"
                       : ""
@@ -1024,6 +1065,11 @@ function Calendar({
                       aria-hidden
                       className={`absolute bottom-[3px] left-1/2 h-1 w-1 -translate-x-1/2 rounded-full ${mark === "period" || mark === "ovulation" ? "bg-night" : "bg-starlight"}`}
                     />
+                  )}
+                  {heart && (
+                    <span aria-hidden className="absolute -top-0.5 -right-0.5 text-[0.7rem] leading-none text-rose drop-shadow-[0_0_4px_rgb(255_143_171/0.7)]">
+                      ♡
+                    </span>
                   )}
                 </button>
               );
@@ -1043,16 +1089,30 @@ function Calendar({
           className="border border-dashed border-teal"
           label="Ovulation estimée"
         />
+        <Legend className={FERTILE_STYLE.haute} label="Fertilité haute" />
+        <Legend className={FERTILE_STYLE.possible} label="Fertilité possible" />
         <li className="flex items-center gap-2">
           <span className="flex h-3 w-3 items-center justify-center">
             <span className="h-1 w-1 rounded-full bg-starlight" />
           </span>
           Ressenti noté
         </li>
+        <li className="flex items-center gap-2">
+          <span aria-hidden className="flex h-3 w-3 items-center justify-center text-rose">
+            ♡
+          </span>
+          <span className="sr-only">Moment à deux</span>
+        </li>
       </ul>
     </section>
   );
 }
+
+/** Fertilité estimée (sans contraception hormonale) : teinte de fond des jours */
+const FERTILE_STYLE: Record<Exclude<Fertility, null>, string> = {
+  haute: "bg-teal/40 text-starlight",
+  possible: "bg-teal/[0.14] ring-1 ring-inset ring-teal/35 text-starlight/90",
+};
 
 const MARK_LABEL: Record<Exclude<DayMark, null>, string> = {
   period: "règles",
@@ -1267,6 +1327,7 @@ function SymptomPicker({
                   key={s.id}
                   type="button"
                   aria-pressed={on}
+                  aria-label={s.aria}
                   onClick={() => toggle(s.id)}
                   className={chip(on)}
                 >

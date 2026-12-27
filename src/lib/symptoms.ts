@@ -23,9 +23,23 @@ interface SymptomDef {
   care?: string;
   /** Facteur qui peut dérégler le cycle (stress, maladie…) : pas un symptôme, exclu de « ce qui revient » */
   factor?: boolean;
+  /** Le ♡ (moment à deux) : ni symptôme ni facteur, sert au calcul de la fertilité */
+  intimate?: boolean;
+  /** Nom lu par les lecteurs d'écran quand le libellé n'est qu'un symbole */
+  aria?: string;
 }
 
+/** Id du ♡ dans les ressentis */
+export const CALIN = "calin";
+
+/** Un vrai symptôme (compté dans « ce qui revient ») */
+export const isSymptom = (s: SymptomDef | undefined) => Boolean(s && !s.factor && !s.intimate);
+
 export const SYMPTOM_GROUPS: { title: string; items: SymptomDef[] }[] = [
+  {
+    title: "♡",
+    items: [{ id: CALIN, label: "♡", aria: "Moment à deux", intimate: true }],
+  },
   {
     title: "Humeur",
     items: [
@@ -111,6 +125,37 @@ export const SYMPTOM_GROUPS: { title: string; items: SymptomDef[] }[] = [
         subject: "Les nausées",
         plural: true,
         care: "petits repas légers.",
+      },
+    ],
+  },
+  {
+    title: "Intime",
+    items: [
+      {
+        id: "demangeaisons",
+        label: "Démangeaisons",
+        subject: "Les démangeaisons intimes",
+        plural: true,
+        care: "si ça dure plus de quelques jours, un avis en pharmacie ou chez la gynéco rassure.",
+      },
+      {
+        id: "secheresse",
+        label: "Sécheresse",
+        subject: "La sécheresse intime",
+        care: "souvent passager ; si ça revient, parles-en à ta gynéco.",
+      },
+      {
+        id: "inconfort",
+        label: "Inconfort, douleur",
+        subject: "L’inconfort intime",
+        care: "si ça persiste ou fait mal, consulte ta gynéco.",
+      },
+      {
+        id: "pertes",
+        label: "Pertes inhabituelles",
+        subject: "Les pertes inhabituelles",
+        plural: true,
+        care: "si l’odeur ou la couleur change, un avis médical rassure.",
       },
     ],
   },
@@ -233,7 +278,7 @@ export function recurringPatterns(
     const before =
       c + 1 < starts.length ? diffDays(starts[c + 1], e.day) : null;
     for (const id of e.items) {
-      if (!SYMPTOMS[id] || SYMPTOMS[id].factor) continue;
+      if (!isSymptom(SYMPTOMS[id])) continue;
       hits.set(id, [...(hits.get(id) ?? []), { cycle: c, fromStart, before }]);
     }
   }

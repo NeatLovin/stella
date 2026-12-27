@@ -1,6 +1,6 @@
 import { averageCycleLength, averagePeriodLength, type Period } from "./cycle";
 import { diffDays, plusDays, type ISODate } from "./dates";
-import { SYMPTOMS, type SymptomEntry } from "./symptoms";
+import { isSymptom, SYMPTOMS, type SymptomEntry } from "./symptoms";
 
 // Ce qu'on tire de l'historique : les écarts à surveiller, et à quel moment du cycle reviennent les symptômes.
 
@@ -198,10 +198,10 @@ export function symptomsByPhase(
     if (e.day > today) continue;
     const phase = phaseOf(e.day);
     if (!phase) continue;
-    if (e.items.some((id) => SYMPTOMS[id] && !SYMPTOMS[id].factor)) logged[phase]++;
+    if (e.items.some((id) => isSymptom(SYMPTOMS[id]))) logged[phase]++;
     for (const id of e.items) {
       const s = SYMPTOMS[id];
-      if (!s || s.factor) continue;
+      if (!s || !isSymptom(s)) continue;
       const row = rows.get(id) ?? {
         id,
         counts: { menstruelle: 0, folliculaire: 0, ovulation: 0, luteale: 0 },
