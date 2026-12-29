@@ -425,13 +425,11 @@ const CHIMNEYS = [-6, 5, 13.5] // les trois cheminées de brique
 const SIDE_STAIRS = [-11, 11] // petits escaliers verts devant les portes-fenêtres
 const POTS: [number, number][] = [[-2.05, 24.75], [2.05, 24.75], [-5.6, 25.75], [5.6, 25.75], [-13.4, 25.75], [13.4, 25.75]] // vases bleu et blanc
 const BENCHES: [number, number, number][] = [[-7.6, 25.55, 0], [7.6, 25.55, 0], [-6.4, 24.15, Math.PI], [6.4, 24.15, Math.PI]] // x, z, rotation
-/** Le chevalet de Monet sur la berge, face au bassin ; un banc pour regarder les nymphéas (chapeau de paille posé dessus) ; un arrosoir oublié au bord de l'allée */
-const EASEL = { x: 3.4, z: -5.3, rot: -0.55 }
+/** Un banc pour regarder les nymphéas (chapeau de paille posé dessus) ; un arrosoir oublié au bord de l'allée ; la barque */
 const POND_BENCH = { x: -6.2, z: -5.4 }
 const CAN = { x: 1.05, z: 4.2, rot: -0.5 }
 const BOAT = { x: -5.6, z: -13.1, rot: 0.55 }
 const PROP_CLEARINGS = [
-  { x: EASEL.x + 0.1, z: EASEL.z + 0.15, r: 1.3 },
   { x: POND_BENCH.x - 0.55, z: POND_BENCH.z, r: 0.75 },
   { x: POND_BENCH.x + 0.55, z: POND_BENCH.z, r: 0.75 },
   { x: CAN.x, z: CAN.z, r: 0.42 },
@@ -1421,7 +1419,7 @@ export function startGiverny(
     grp.rotation.y = rot
     scene.add(grp)
   }
-  const props = buildProps(scene, houseMats.green, { easel: EASEL, bench: POND_BENCH, can: CAN, boat: BOAT })
+  const props = buildProps(scene, houseMats.green, { bench: POND_BENCH, can: CAN, boat: BOAT })
   cleanups.push(() => {
     props.dispose()
     shellGeos.forEach((g) => g.dispose())
@@ -1722,7 +1720,6 @@ export function startGiverny(
     if (inPond(x, z, 0.35)) return false
     for (const w of WILLOWS) if ((x - w.x) ** 2 + (z - w.z) ** 2 < 0.45) return false
     if ((x + 3.9) ** 2 + (z - 20.5) ** 2 < 0.5 || (x - 4.1) ** 2 + (z - 14.5) ** 2 < 0.5) return false // troncs des ifs
-    if ((x - EASEL.x) ** 2 + (z - EASEL.z) ** 2 < 0.45) return false // chevalet
     if ((x - CAN.x) ** 2 + (z - CAN.z) ** 2 < 0.06) return false // arrosoir
     if (Math.abs(x - POND_BENCH.x) < 1.05 && Math.abs(z - POND_BENCH.z) < 0.4) return false // banc du bassin
     return insideEdge(x, z, 0.97)
