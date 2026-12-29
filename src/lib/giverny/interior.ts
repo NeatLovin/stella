@@ -127,23 +127,222 @@ function fakePainting(kind: number, w = 192, h = 144) {
   return t
 }
 
-/** Estampe japonaise (comme celles de la collection de Monet) */
+/** Estampe japonaise (comme celles de la collection de Monet) : vague, mont Fuji, cerisier, pont sous la pluie, grues, iris */
 function printTexture(k: number) {
+  const W = 120
+  const H = 170
   const c = document.createElement('canvas')
-  c.width = 96
-  c.height = 140
+  c.width = W
+  c.height = H
   const g = c.getContext('2d')!
+  let s = (k + 1) * 7919
+  const r = () => ((s = (s * 16807) % 2147483647) / 2147483647)
+  // papier crème et image dans une marge
   g.fillStyle = '#efe3c8'
-  g.fillRect(0, 0, 96, 140)
-  const hues = ['#2f4f8a', '#b8323a', '#3a6a4a', '#d9a35a']
-  g.fillStyle = hues[k % 4]
-  g.fillRect(0, 0, 96, 30 + (k % 3) * 8)
-  g.fillStyle = '#1f2a3a'
+  g.fillRect(0, 0, W, H)
+  const x0 = 8
+  const y0 = 8
+  const w = W - 16
+  const h = H - 16
+  g.save()
   g.beginPath()
-  g.ellipse(48, 95, 22, 30, 0, 0, Math.PI * 2)
-  g.fill()
-  g.fillStyle = hues[(k + 1) % 4]
-  g.fillRect(30, 70, 36, 50)
+  g.rect(x0, y0, w, h)
+  g.clip()
+  const sky = (top: string, bottom: string) => {
+    const gr = g.createLinearGradient(0, y0, 0, y0 + h)
+    gr.addColorStop(0, top)
+    gr.addColorStop(1, bottom)
+    g.fillStyle = gr
+    g.fillRect(x0, y0, w, h)
+  }
+  const motif = k % 6
+  if (motif === 0) {
+    // la vague
+    sky('#e9dcc0', '#d8c8a4')
+    g.fillStyle = '#f4f0e6'
+    g.beginPath()
+    g.moveTo(x0 + w * 0.62, y0 + h * 0.62)
+    g.lineTo(x0 + w * 0.72, y0 + h * 0.5)
+    g.lineTo(x0 + w * 0.82, y0 + h * 0.62)
+    g.fill() // petit Fuji au loin
+    g.fillStyle = '#1f3a6e'
+    g.beginPath()
+    g.moveTo(x0, y0 + h)
+    g.lineTo(x0, y0 + h * 0.55)
+    g.bezierCurveTo(x0 + w * 0.2, y0 + h * 0.2, x0 + w * 0.55, y0 + h * 0.18, x0 + w * 0.6, y0 + h * 0.4)
+    g.bezierCurveTo(x0 + w * 0.45, y0 + h * 0.32, x0 + w * 0.36, y0 + h * 0.45, x0 + w * 0.45, y0 + h * 0.58)
+    g.bezierCurveTo(x0 + w * 0.6, y0 + h * 0.7, x0 + w * 0.85, y0 + h * 0.66, x0 + w, y0 + h * 0.72)
+    g.lineTo(x0 + w, y0 + h)
+    g.fill()
+    g.fillStyle = '#f4f0e6'
+    for (let i = 0; i < 14; i++) {
+      g.beginPath()
+      g.arc(x0 + w * (0.2 + i * 0.03), y0 + h * (0.28 + Math.sin(i * 0.5) * 0.04), 2.5, 0, Math.PI * 2)
+      g.fill()
+    }
+    g.strokeStyle = '#6f8fc0'
+    g.lineWidth = 1.5
+    for (let i = 0; i < 6; i++) {
+      g.beginPath()
+      g.arc(x0 + w * 0.3, y0 + h * 0.7, 10 + i * 6, Math.PI * 1.1, Math.PI * 1.6)
+      g.stroke()
+    }
+  } else if (motif === 1) {
+    // le mont Fuji au soleil levant
+    sky('#e8a07a', '#f3dcb8')
+    g.fillStyle = '#c8323a'
+    g.beginPath()
+    g.arc(x0 + w * 0.7, y0 + h * 0.22, 11, 0, Math.PI * 2)
+    g.fill()
+    g.fillStyle = '#5a3a5a'
+    g.beginPath()
+    g.moveTo(x0 - 5, y0 + h * 0.85)
+    g.lineTo(x0 + w * 0.5, y0 + h * 0.36)
+    g.lineTo(x0 + w + 5, y0 + h * 0.85)
+    g.fill()
+    g.fillStyle = '#f6f2ea'
+    g.beginPath()
+    g.moveTo(x0 + w * 0.38, y0 + h * 0.48)
+    g.lineTo(x0 + w * 0.5, y0 + h * 0.36)
+    g.lineTo(x0 + w * 0.62, y0 + h * 0.48)
+    g.lineTo(x0 + w * 0.56, y0 + h * 0.45)
+    g.lineTo(x0 + w * 0.5, y0 + h * 0.5)
+    g.lineTo(x0 + w * 0.44, y0 + h * 0.45)
+    g.fill()
+    g.fillStyle = '#2f5a3a'
+    g.fillRect(x0, y0 + h * 0.85, w, h * 0.15)
+  } else if (motif === 2) {
+    // branche de cerisier et lune
+    sky('#f1e6d0', '#e6d6b8')
+    g.fillStyle = '#fbf6ea'
+    g.beginPath()
+    g.arc(x0 + w * 0.62, y0 + h * 0.3, 20, 0, Math.PI * 2)
+    g.fill()
+    g.strokeStyle = '#3a2a24'
+    g.lineCap = 'round'
+    const branch = (x: number, y: number, a: number, len: number, wd: number, depth: number) => {
+      const x2 = x + Math.cos(a) * len
+      const y2 = y + Math.sin(a) * len
+      g.lineWidth = wd
+      g.beginPath()
+      g.moveTo(x, y)
+      g.lineTo(x2, y2)
+      g.stroke()
+      if (depth > 0) {
+        branch(x2, y2, a - 0.5 + r() * 0.3, len * 0.7, wd * 0.65, depth - 1)
+        branch(x2, y2, a + 0.4 + r() * 0.3, len * 0.6, wd * 0.6, depth - 1)
+      }
+    }
+    branch(x0, y0 + h * 0.75, -0.55, 38, 5, 3)
+    for (let i = 0; i < 26; i++) {
+      g.fillStyle = ['#f4b6c8', '#fbd6e0', '#e88aa8'][i % 3]
+      g.beginPath()
+      g.arc(x0 + 10 + r() * w * 0.8, y0 + h * (0.2 + r() * 0.5), 3 + r() * 2, 0, Math.PI * 2)
+      g.fill()
+    }
+  } else if (motif === 3) {
+    // pont sous la pluie
+    sky('#3a4a6a', '#8a9ab8')
+    g.fillStyle = '#4a6a8a'
+    g.fillRect(x0, y0 + h * 0.7, w, h * 0.3)
+    g.strokeStyle = '#3a2a24'
+    g.lineWidth = 4
+    g.beginPath()
+    g.moveTo(x0 - 4, y0 + h * 0.7)
+    g.quadraticCurveTo(x0 + w * 0.5, y0 + h * 0.5, x0 + w + 4, y0 + h * 0.7)
+    g.stroke()
+    g.lineWidth = 2
+    for (let i = 1; i < 8; i++) {
+      const x = x0 + (w * i) / 8
+      const y = y0 + h * 0.7 - Math.sin((i / 8) * Math.PI) * h * 0.1
+      g.beginPath()
+      g.moveTo(x, y)
+      g.lineTo(x, y0 + h * 0.82)
+      g.stroke()
+    }
+    g.fillStyle = '#1f2a3a'
+    for (let i = 0; i < 3; i++) {
+      const x = x0 + w * (0.3 + i * 0.18)
+      const y = y0 + h * 0.6 - Math.sin(((x - x0) / w) * Math.PI) * h * 0.1 + 6
+      g.beginPath()
+      g.moveTo(x - 7, y - 6)
+      g.lineTo(x + 7, y - 6)
+      g.lineTo(x, y - 12)
+      g.fill() // chapeaux de paille
+      g.fillRect(x - 2, y - 6, 4, 10)
+    }
+    g.strokeStyle = 'rgba(230,236,245,0.55)'
+    g.lineWidth = 0.8
+    for (let i = 0; i < 90; i++) {
+      const x = x0 + r() * (w + 30) - 15
+      const y = y0 + r() * h
+      g.beginPath()
+      g.moveTo(x, y)
+      g.lineTo(x - 5, y + 16)
+      g.stroke()
+    }
+  } else if (motif === 4) {
+    // grues dans le ciel et pin
+    sky('#d8e4e8', '#f0e6cc')
+    g.strokeStyle = '#2a2a2a'
+    g.lineWidth = 1.6
+    for (let i = 0; i < 4; i++) {
+      const x = x0 + w * (0.3 + r() * 0.55)
+      const y = y0 + h * (0.12 + i * 0.1)
+      g.beginPath()
+      g.moveTo(x - 9, y + 3)
+      g.quadraticCurveTo(x - 4, y - 3, x, y + 1)
+      g.quadraticCurveTo(x + 4, y - 3, x + 9, y + 3)
+      g.stroke()
+      g.fillStyle = '#c8323a'
+      g.fillRect(x - 1, y - 1, 2, 2)
+    }
+    g.strokeStyle = '#3a2a24'
+    g.lineWidth = 4
+    g.beginPath()
+    g.moveTo(x0 + w * 0.2, y0 + h)
+    g.quadraticCurveTo(x0 + w * 0.1, y0 + h * 0.7, x0 + w * 0.35, y0 + h * 0.55)
+    g.stroke()
+    g.fillStyle = '#2f5a3a'
+    for (const [cx, cy] of [[0.35, 0.55], [0.15, 0.68], [0.45, 0.66]]) {
+      g.beginPath()
+      g.ellipse(x0 + w * cx, y0 + h * cy, 18, 6, 0, 0, Math.PI * 2)
+      g.fill()
+    }
+  } else {
+    // iris au bord de l'eau
+    sky('#e9e2c8', '#cfd8b8')
+    g.fillStyle = '#7aa0b8'
+    g.fillRect(x0, y0 + h * 0.8, w, h * 0.2)
+    for (let i = 0; i < 7; i++) {
+      const x = x0 + 8 + i * (w / 7)
+      const top = y0 + h * (0.3 + r() * 0.2)
+      g.strokeStyle = '#3f7a3a'
+      g.lineWidth = 2
+      g.beginPath()
+      g.moveTo(x, y0 + h * 0.85)
+      g.lineTo(x + (r() - 0.5) * 6, top)
+      g.stroke()
+      g.fillStyle = i % 3 ? '#5a3a9a' : '#7a5ac8'
+      g.beginPath()
+      g.ellipse(x, top, 5, 8, 0, 0, Math.PI * 2)
+      g.fill()
+      g.fillStyle = '#f2c94c'
+      g.fillRect(x - 1, top - 2, 2, 4)
+    }
+  }
+  g.restore()
+  // trait de cadre, cartouche du titre et sceau rouge
+  g.strokeStyle = '#2a2420'
+  g.lineWidth = 1.2
+  g.strokeRect(x0, y0, w, h)
+  g.fillStyle = '#efe3c8'
+  g.fillRect(x0 + w - 18, y0 + 5, 12, 40)
+  g.strokeRect(x0 + w - 18, y0 + 5, 12, 40)
+  g.fillStyle = '#2a2420'
+  for (let i = 0; i < 5; i++) g.fillRect(x0 + w - 14, y0 + 10 + i * 7, 4, 3)
+  g.fillStyle = '#b8323a'
+  g.fillRect(x0 + 6, y0 + h - 16, 9, 10)
   const t = new THREE.CanvasTexture(c)
   t.colorSpace = THREE.SRGBColorSpace
   return t

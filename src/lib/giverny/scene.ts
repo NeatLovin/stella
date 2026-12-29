@@ -5,6 +5,7 @@
 import * as THREE from 'three'
 import { buildProps } from './props'
 import { createLife } from './life'
+import { buildStructures } from './structures'
 import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js'
 import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js'
 import { ShaderPass } from 'three/examples/jsm/postprocessing/ShaderPass.js'
@@ -339,7 +340,7 @@ const SunShader = {
     float hash(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
     void main() {
       vec3 col = texture2D(tDiffuse, vUv).rgb;
-      vec2 delta = (vUv - uSun) * (0.9 / 28.0);
+      vec2 delta = (vUv - uSun) * (0.55 / 28.0);
       vec2 uv = vUv - delta * hash(vUv * 731.0); // petit décalage aléatoire : pas de bandes
       float decay = 1.0; float acc = 0.0;
       for (int i = 0; i < 28; i++) {
@@ -348,7 +349,7 @@ const SunShader = {
         // seule la lumière proche du soleil compte : les rayons partent de lui
         vec2 d = (uv - uSun) * vec2(uAspect, 1.0);
         acc += smoothstep(0.7, 0.95, max(c.r, max(c.g, c.b))) * exp(-dot(d, d) * 9.0) * decay;
-        decay *= 0.95;
+        decay *= 0.93;
       }
       float l = dot(col, vec3(0.299, 0.587, 0.114));
       // les rayons se voient sur ce qui est dans l'ombre (feuillages), pas sur le ciel déjà clair
@@ -428,7 +429,7 @@ const BENCHES: [number, number, number][] = [[-7.6, 25.55, 0], [7.6, 25.55, 0], 
 /** Un banc pour regarder les nymphéas (chapeau de paille posé dessus) ; un arrosoir oublié au bord de l'allée ; la barque */
 const POND_BENCH = { x: -6.2, z: -5.4 }
 const CAN = { x: 1.05, z: 4.2, rot: -0.5 }
-const BOAT = { x: -5.6, z: -13.1, rot: 0.55 }
+const BOAT = { x: 7.0, z: -11.5, rot: Math.PI - 0.15 } // amarrée sous les bambous
 const PROP_CLEARINGS = [
   { x: POND_BENCH.x - 0.55, z: POND_BENCH.z, r: 0.75 },
   { x: POND_BENCH.x + 0.55, z: POND_BENCH.z, r: 0.75 },
@@ -538,11 +539,8 @@ function buildGarden(S: Strokes, density: number, stations: StationState[]) {
     const z = z0 + (z1 - z0) * t
     const side = r() < 0.5 ? -1 : 1
     const y = deckY(z)
-    // tablier
-    S.add(v(bridgeX + (r() - 0.5) * 1.6, y, z), 0.3, 0.12, (r() - 0.5) * 0.4, col(green[Math.floor(r() * 4)]), 'stroke')
-    // rambardes (deux traverses) et poteaux
-    S.add(v(bridgeX + side * 0.85, y + 0.55 + (r() < 0.5 ? 0 : 0.35), z), 0.3, 0.07, (r() - 0.5) * 0.3, col(green[Math.floor(r() * 4)]), 'stroke')
-    if (k % 12 === 0) for (let j = 0; j < 6; j++) S.add(v(bridgeX + side * 0.85, y + j * 0.16, z), 0.08, 0.2, 0, col('#2f6a4a'), 'stroke')
+    // quelques touches vertes sur les rambardes (le pont lui-même est un volume, voir structures.ts)
+    if (k % 3 === 0) S.add(v(bridgeX + side * 0.86, y + 1.02, z), 0.26, 0.06, (r() - 0.5) * 0.2, col(green[Math.floor(r() * 4)]), 'stroke')
     // glycine : grappes violettes qui retombent de l'arceau
     if (r() < 0.6) {
       const gy = y + 2.5
@@ -572,7 +570,6 @@ function buildGarden(S: Strokes, density: number, stations: StationState[]) {
   // Saules pleureurs : tronc sombre, rideaux de touches fines qui retombent jusqu'à l'eau
   const willows = WILLOWS
   for (const w of willows) {
-    for (let k = 0; k < 120; k++) S.add(v(w.x + (r() - 0.5) * 0.35, (k / 120) * w.h * 0.75, w.z + (r() - 0.5) * 0.35), 0.16, 0.3, (r() - 0.5) * 0.3, col(['#3b2f2a', '#54443a', '#2a2a30'][k % 3]), 'stroke')
     for (let s = 0; s < N(160); s++) {
       const a = r() * Math.PI * 2
       const rad = 0.6 + r() * 2.6
@@ -868,13 +865,6 @@ function buildGarden(S: Strokes, density: number, stations: StationState[]) {
       0.02,
     )
   }
-  // Une barque verte amarrée sous les bambous
-  for (let k = 0; k < N(320); k++) {
-    const a = r() * Math.PI * 2
-    const d = Math.sqrt(r())
-    const inner = d < 0.7
-    S.add(v(7.3 + Math.cos(a) * 1.25 * d, inner ? 0.12 : 0.2, -11.8 + Math.sin(a) * 0.42 * d), 0.16, 0.08, a, col(inner ? ['#6a4a30', '#7a5a3a'][k % 2] : ['#2f7a4a', '#3f8a5a', '#24603e'][k % 3]), 'stroke', MODE_FLAT)
-  }
 
   // ---------- La maison : façade rose, volets verts, perron, vigne vierge et rosiers ----------
   const fz = HOUSE.z - 0.06
@@ -918,12 +908,11 @@ function buildGarden(S: Strokes, density: number, stations: StationState[]) {
       const t = r()
       S.add(v(sd * 1.55, 0.95 + t * 0.9 + (r() < 0.5 ? 0 : -0.45), HOUSE.z - 1.6 + t * 1.5), 0.22, 0.05, Math.atan2(0.9, 1.5), col(['#2e9a5a', '#23804a'][k % 2]), 'stroke')
     }
-  for (let k = 0; k < N(160); k++) S.add(v((r() - 0.5) * 1.3, 0.95 + r() * 2.3, fz - 0.04), 0.1, 0.3, 0, col(['#2e9a5a', '#3aae66', '#23804a'][k % 3]), 'stroke')
   // treillage vert en arc autour de la porte, couvert de vigne vierge et de roses
   for (let k = 0; k < N(900); k++) {
     const t = r() * Math.PI
     const onArch = r() < 0.6
-    const x = onArch ? Math.cos(t) * 1.6 : (r() < 0.5 ? -1.6 : 1.6) + (r() - 0.5) * 0.3
+    const x = onArch ? Math.cos(t) * 1.6 : (r() < 0.5 ? -1 : 1) * (1.55 + r() * 0.3)
     const y = onArch ? 3.4 + Math.sin(t) * 1.1 : r() * 3.4
     const rose = r() < 0.3
     S.add(v(x + (r() - 0.5) * 0.4, y + (r() - 0.5) * 0.3, fz - 0.25), rose ? 0.12 : 0.16, rose ? 0.11 : 0.13, r() * 6, col(rose ? ['#f28aa8', '#e8567a', '#fbd0dc'][Math.floor(r() * 3)] : ['#3f7a3a', '#5a8a44', '#2f6040', '#8a3a3a'][Math.floor(r() * 4)]), rose ? 'dab' : 'comma', MODE_BILLBOARD, 0.01)
@@ -933,7 +922,7 @@ function buildGarden(S: Strokes, density: number, stations: StationState[]) {
     const x = (r() - 0.5) * HOUSE.w
     const y = r() * HOUSE.h * 0.95
     const patch = Math.sin(x * 0.55) + Math.sin(x * 1.7 + 2) * 0.5 + (1 - y / HOUSE.h) * 0.9
-    if (patch < 0.7 || inWindow(x, y)) continue
+    if (patch < 0.7 || inWindow(x, y) || (Math.abs(x) < 1.25 && y < 3.5)) continue // jamais devant la porte
     S.add(v(x, y, fz - 0.12), 0.17, 0.14, r() * 6, col(['#3f7a3a', '#5a8a44', '#2f6040', '#6a9a4a', '#7a3a3a'][Math.floor(r() * 5)]), 'comma', MODE_BILLBOARD, 0.008)
   }
   for (let k = 0; k < N(1600); k++) {
@@ -1420,8 +1409,10 @@ export function startGiverny(
     scene.add(grp)
   }
   const props = buildProps(scene, houseMats.green, { bench: POND_BENCH, can: CAN, boat: BOAT })
+  const structures = buildStructures(scene, { bridge: { x: BRIDGE_X, z0: BRIDGE_Z0, z1: BRIDGE_Z1, deckY }, willows: WILLOWS })
   cleanups.push(() => {
     props.dispose()
+    structures.dispose()
     shellGeos.forEach((g) => g.dispose())
     wallMat.dispose()
     interior.dispose()
@@ -1801,6 +1792,7 @@ export function startGiverny(
   }
 
   let lastNear: StationId | null = null
+  let flyY = 0 // build démo : vue d'en haut pour vérifier le plan
   const loop = (now: number) => {
     if (disposed) return
     // le premier horodatage d'animation peut précéder performance.now() : jamais de pas nul ou négatif
@@ -1869,8 +1861,9 @@ export function startGiverny(
     eyeY += (wantEye - eyeY) * (1 - Math.exp(-dt * 8))
     const sp = vel.length()
     const bob = sp > 0.1 ? Math.sin(t * 7) * 0.02 * Math.min(1, sp / WALK_SPEED) : 0
-    camera.position.set(pos.x, eyeY + bob, pos.z)
-    look.set(pos.x + Math.sin(yaw) * Math.cos(pitch), eyeY + bob + Math.sin(pitch), pos.z + Math.cos(yaw) * Math.cos(pitch))
+    const camY = eyeY + bob + flyY
+    camera.position.set(pos.x, camY, pos.z)
+    look.set(pos.x + Math.sin(yaw) * Math.cos(pitch), camY + Math.sin(pitch), pos.z + Math.cos(yaw) * Math.cos(pitch))
     camera.lookAt(look)
     // la porte s'ouvre quand on s'en approche (de dehors comme de dedans), se referme quand on s'éloigne
     const nearDoor = Math.abs(pos.x) < 2.2 && Math.abs(pos.z - HOUSE.z) < 3.2
@@ -1927,7 +1920,8 @@ export function startGiverny(
   raf = requestAnimationFrame(loop)
   // Accès de test (build démo uniquement) : se placer à un endroit précis de la balade
   if (import.meta.env.VITE_DEMO) {
-    ;(window as unknown as { __gvAt?: (x: number, z: number, y: number, p: number) => void }).__gvAt = (x, z, y, p) => {
+    ;(window as unknown as { __gvAt?: (x: number, z: number, y: number, p: number, h?: number) => void }).__gvAt = (x, z, y, p, h = 0) => {
+      flyY = h
       auto = false
       vel.set(0, 0)
       pos.set(x, 0, z)
