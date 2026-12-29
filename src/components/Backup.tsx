@@ -42,7 +42,7 @@ Contenu
   bocal.txt, projets.txt, souvenirs.txt, photos.txt, dedicaces.txt, wishlist.txt, films.txt
 - data/tout.json : toutes les tables dans un seul fichier
 - data/<table>.json : une table par fichier
-- data/cet-appareil.json : réglages de ce téléphone (visites du jardin, volume de la musique, nouveautés vues)
+- data/cet-appareil.json : réglages de cet appareil (visites du jardin, volume de la musique, nouveautés vues)
 - fichiers/ : toutes les photos et fichiers du stockage privé (dont la musique du jardin), avec leurs chemins d'origine
   (les tables y font référence par ce chemin, par exemple « timeline/abc.jpg »)
 

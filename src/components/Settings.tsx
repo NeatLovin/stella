@@ -43,7 +43,7 @@ function SettingsPanel({ onClose }: { onClose: () => void }) {
     <div className="space-y-7">
       <h2 className="font-display text-3xl font-medium">Réglages</h2>
 
-      <Section title="Ce téléphone est à">
+      <Section title="Cet appareil est à">
         <div className="flex gap-2">
           {(['him', 'her'] as const).map((a) => (
             <button

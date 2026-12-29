@@ -1422,7 +1422,7 @@ function Wish({ day, state, onPatch }: { day: AdventDay; state?: AdventState; on
     return (
       <div className="space-y-4">
         <Prose text={day.body} />
-        <p className="text-mist">Chacun écrit le sien. C’est qui, sur ce téléphone ?</p>
+        <p className="text-mist">Chacun écrit le sien. C’est qui, sur cet appareil ?</p>
         <div className="flex flex-wrap gap-3">
           {(['her', 'him'] as const).map((a) => (
             <button
