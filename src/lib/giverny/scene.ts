@@ -1269,21 +1269,41 @@ export function startGiverny(
   // la porte d'entrée verte : deux battants qui s'ouvrent vers l'intérieur quand on approche
   for (const dx of [-0.72, 0.72]) plane(0.12, 2.5, dx, FLOOR_Y + 1.25, HOUSE.z - 0.03, houseMats.frame)
   plane(1.56, 0.14, 0, FLOOR_Y + 2.45, HOUSE.z - 0.03, houseMats.frame)
-  box(1.5, FLOOR_Y, 0.45, 0, FLOOR_Y / 2, HOUSE.z + 0.08, houseMats.stone) // le seuil, au niveau du rez-de-chaussée
+  box(1.5, FLOOR_Y, 0.4, 0, FLOOR_Y / 2 - 0.004, HOUSE.z - 0.1, houseMats.stone) // le seuil, au niveau du rez-de-chaussée (s'arrête au mur intérieur)
   const outerLeaves: { pivot: THREE.Group; side: number }[] = []
   for (const side of [-1, 1]) {
     const pivot = new THREE.Group()
     pivot.position.set(side * 0.66, 0, HOUSE.z - 0.02)
-    const g = new THREE.PlaneGeometry(0.66, 2.35)
+    const g = new THREE.PlaneGeometry(0.66, 2.39) // jusqu'au sol : pas de fente sous la porte
     houseGeos.push(g)
     const front = new THREE.Mesh(g, houseMats.shutter)
     front.rotation.y = Math.PI
-    front.position.set(-side * 0.33, FLOOR_Y + 1.2, -0.005)
+    front.position.set(-side * 0.33, FLOOR_Y + 1.19, -0.005)
     const back = new THREE.Mesh(g, houseMats.doorInside) // côté maison : bleu, comme la porte de l'écran d'accueil
-    back.position.set(-side * 0.33, FLOOR_Y + 1.2, 0.005)
+    back.position.set(-side * 0.33, FLOOR_Y + 1.19, 0.005)
     pivot.add(front, back)
+    if (side === 1) {
+      // battement : petite baguette qui couvre la jointure entre les deux battants
+      const sg = new THREE.PlaneGeometry(0.06, 2.39)
+      houseGeos.push(sg)
+      const so = new THREE.Mesh(sg, houseMats.shutter)
+      so.rotation.y = Math.PI
+      so.position.set(-0.66, FLOOR_Y + 1.19, -0.009)
+      const si = new THREE.Mesh(sg, houseMats.doorInside)
+      si.position.set(-0.66, FLOOR_Y + 1.19, 0.009)
+      pivot.add(so, si)
+    }
     scene.add(pivot)
     outerLeaves.push({ pivot, side })
+  }
+  // embrasure de la porte (épaisseur du mur entre la façade et le mur intérieur) : rien ne laisse voir dehors autour des battants
+  {
+    const z0 = HOUSE.z + 0.005
+    const z1 = HOUSE.z + 0.15
+    const zc = (z0 + z1) / 2
+    for (const side of [-1, 1]) box(0.165, 2.62, z1 - z0, side * 0.7375, FLOOR_Y + 1.31, zc, houseMats.doorInside)
+    box(1.64, 0.25, z1 - z0, 0, FLOOR_Y + 2.495, zc, houseMats.doorInside)
+    box(1.5, 0.02, 0.13, 0, FLOOR_Y - 0.009, HOUSE.z + 0.055, houseMats.doorInside) // seuil côté maison
   }
   for (let st = 0; st < 5; st++) box(3.1 - st * 0.08, 0.18 * (st + 1), 0.32, 0, 0.09 * (st + 1), HOUSE.z - 1.45 + st * 0.3, houseMats.stone)
   const boxR = (w: number, h: number, d: number, x: number, y: number, z: number, m: THREE.Material, rx = 0, rz = 0) => {
