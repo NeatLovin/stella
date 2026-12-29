@@ -55,14 +55,15 @@ export function Home() {
   return (
     <Page wide>
       <motion.section
-        className="flex min-h-[calc(100dvh-var(--tabbar-h)-6rem)] flex-col justify-center md:min-h-[70dvh] lg:grid lg:min-h-[calc(100dvh-var(--tabbar-h)-9rem)] lg:grid-cols-[minmax(0,1fr)_minmax(0,1.05fr)] lg:items-center lg:gap-16 xl:gap-24"
+        className="relative flex min-h-[calc(100dvh-var(--tabbar-h)-6rem)] flex-col justify-center md:min-h-[70dvh] lg:grid lg:min-h-[calc(100dvh-var(--tabbar-h)-9rem)] lg:grid-cols-[minmax(0,1fr)_minmax(0,1.05fr)] lg:items-center lg:gap-16 xl:gap-24"
         variants={stagger(0.1, 0.1)}
         initial="hidden"
         animate="show"
       >
         <motion.div className="flex flex-col" variants={stagger(0.09)}>
-          <motion.div variants={rise} className="relative">
-            <SettingsButton className="absolute -top-1 -right-2 z-10" />
+          <motion.div variants={rise} className="relative lg:static">
+            {/* téléphone : à côté du titre ; ordinateur : en haut à droite de la page */}
+            <SettingsButton className="absolute -top-1 -right-2 z-10 lg:top-0 lg:right-0" />
             <h1 className="font-display glow-text pr-10 text-[clamp(3.1rem,13.5vw,4.75rem)] leading-[0.95] font-medium tracking-tight lg:text-[clamp(4.5rem,6.2vw,6.5rem)]">
               {her_name}
               <span className="block pl-10 text-glow italic">&amp; {his_name}</span>
