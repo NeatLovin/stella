@@ -189,17 +189,19 @@ export function Featured({ children }: { children: ReactNode }) {
 /** Une raison du bocal, différente chaque jour (la même toute la journée) */
 export function ReasonOfTheDay() {
   const { data } = useLoad(api.getReasons, 'reasons')
-  const { her_name, his_name } = useSettings()
-  if (!data?.length) return null
+  const { his_name } = useSettings()
+  // seulement ses raisons à lui qu'elle a mises en favori
+  const liked = (data ?? []).filter((x) => x.author === 'him' && x.favorite)
+  if (!liked.length) return null
   const today = todayISO()
   let h = 0
   for (const c of today) h = (h * 31 + c.charCodeAt(0)) >>> 0
-  const r = data[h % data.length]
+  const r = liked[h % liked.length]
   return (
     <Link to="/bocal" className="press glass block rounded-[1.4rem] px-5 py-4">
       <p className="text-[0.68rem] tracking-[0.32em] text-gold/90 uppercase">✦ Raison du jour</p>
       <p className="font-display mt-1.5 text-[1.3rem] leading-snug">{r.text}</p>
-      <p className="mt-1 text-sm text-mist">{r.author === 'her' ? her_name : his_name}</p>
+      <p className="mt-1 text-sm text-mist">{his_name}</p>
     </Link>
   )
 }
