@@ -51,7 +51,7 @@ export function createDemoApi(): Api {
       'Deuxième raison, un peu plus longue, pour voir comment le texte se répartit sur plusieurs lignes.',
       'Troisième raison de démonstration.',
       'Quatrième raison de démonstration.',
-    ].map((text) => ({ id: uid(), text, favorite: false, author: 'him' as ReasonAuthor })),
+    ].map((text, i) => ({ id: uid(), text, favorite: i === 1, author: 'him' as ReasonAuthor })),
     ...['Une raison écrite par elle.', 'Une deuxième raison, écrite par elle aussi.'].map((text) => ({
       id: uid(),
       text,
@@ -65,6 +65,13 @@ export function createDemoApi(): Api {
     { id: uid(), name: 'Une bougie', url: null, image_path: null, created_at: new Date().toISOString() },
   ]
   const images = new Map<string, string>()
+  // Deux images génériques (dégradés) pour voir les souvenirs avec photo
+  const demoPicture = (a: string, b: string) =>
+    `data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="600" height="800"><defs><linearGradient id="g" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${a}"/><stop offset="1" stop-color="${b}"/></linearGradient></defs><rect width="600" height="800" fill="url(#g)"/><circle cx="420" cy="230" r="70" fill="#fff6d8" opacity="0.8"/><path d="M0 560 Q150 470 300 540 T600 520 V800 H0Z" fill="#1f3a5a" opacity="0.7"/></svg>`)}`
+  images.set('demo/a.svg', demoPicture('#f6b47a', '#6a4a9a'))
+  images.set('demo/b.svg', demoPicture('#7ab8f6', '#1a3a6a'))
+  timeline[0].image_path = 'demo/a.svg'
+  timeline[timeline.length - 1].image_path = 'demo/b.svg'
   let photos: Photo[] = []
 
   const today = todayISO()
@@ -261,6 +268,8 @@ export function createDemoApi(): Api {
         lily_message:
           'Premier paragraphe de démonstration pour le lys.\n\nDeuxième paragraphe, un peu plus long, pour voir la carte respirer.\n\nFin.',
         recap_message: 'Dernier mot de démonstration du récap.\n\nBonne année.',
+        wrap_song: '',
+        wrap_playlist: '',
         advent_live: true,
       }
     },
@@ -383,6 +392,9 @@ export function createDemoApi(): Api {
     },
     async listFiles() {
       return []
+    },
+    async getWrapVoice() {
+      return null
     },
     async getNotebook() {
       return demoNotebook()

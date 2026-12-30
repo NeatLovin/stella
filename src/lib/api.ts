@@ -23,6 +23,10 @@ export interface Settings {
   nymphea_message: string
   /** Dernier mot du récap « Notre année » (paragraphes séparés par une ligne vide) */
   recap_message: string
+  /** « Le son de notre année » dans le Wrap (lien Spotify), sinon le morceau qui revient le plus */
+  wrap_song: string
+  /** Notre playlist commune (lien Spotify) */
+  wrap_playlist: string
   /** Calendrier de l'Avent visible (réglage « advent_live » = « oui ») ; caché tant qu'il n'est pas lancé */
   advent_live: boolean
 }
@@ -174,6 +178,8 @@ export interface Api {
   deleteBucket(id: string): Promise<void>
   /** Son cahier scanné (stockage privé, dossier cahier/) : liens signés, ou null s'il n'y est pas */
   getNotebook(): Promise<Notebook | null>
+  /** Vocal du mot de fin du Wrap (fichier privé wrap/vocal.*), ou null */
+  getWrapVoice(): Promise<string | null>
   downloadFile(path: string): Promise<Blob>
   getFilmCategories(): Promise<FilmCategory[]>
   getFilms(): Promise<Film[]>
@@ -241,6 +247,8 @@ function createSupabaseApi(): Api {
         nymphea_message: map.nymphea_message ?? '',
         giverny_message: map.giverny_message ?? '',
         recap_message: map.recap_message ?? '',
+        wrap_song: map.wrap_song ?? '',
+        wrap_playlist: map.wrap_playlist ?? '',
         advent_live: map.advent_live?.trim().toLowerCase() === 'oui',
       }
     },
@@ -431,6 +439,13 @@ function createSupabaseApi(): Api {
     },
     async deleteBucket(id) {
       check(await sb.from('bucket_list').delete().eq('id', id))
+    },
+    async getWrapVoice() {
+      const entries = check(await sb.storage.from(BUCKET).list('wrap', { limit: 20 })) ?? []
+      const file = entries.find((e) => e.id && e.name.startsWith('vocal.'))
+      if (!file) return null
+      const { data } = await sb.storage.from(BUCKET).createSignedUrl(`wrap/${file.name}`, 60 * 60 * 6)
+      return data?.signedUrl ?? null
     },
     async getNotebook() {
       const entries = check(await sb.storage.from(BUCKET).list('cahier', { limit: 1000, sortBy: { column: 'name', order: 'asc' } })) ?? []

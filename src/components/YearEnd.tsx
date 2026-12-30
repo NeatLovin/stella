@@ -96,7 +96,8 @@ export function YearEndCard() {
   if (phase === 'archive') return null
 
   const eve = phase === 'eve'
-  const newRecap = eve && !recapSeen(year)
+  // le Wrap de l'année s'ouvre le 1er janvier ; le 31, on le laisse deviner
+  const newRecap = !eve && !recapSeen(year)
   return (
     <>
       <div className="relative mt-8 self-start overflow-hidden rounded-[1.5rem] border border-gold/45 bg-[radial-gradient(120%_140%_at_0%_0%,rgb(255_217_138/0.18),transparent_55%),radial-gradient(120%_140%_at_100%_100%,rgb(46_91_255/0.28),transparent_60%)] px-5 py-4 shadow-[0_0_40px_rgb(255_217_138/0.12)]">
@@ -113,8 +114,13 @@ export function YearEndCard() {
           )}
         </p>
         <div className="mt-3 flex flex-wrap gap-2">
-          <button type="button" onClick={() => setRecap(true)} className="press relative rounded-full bg-gold px-4 py-2 text-sm font-semibold text-night">
+          <button
+            type="button"
+            onClick={() => (eve ? setHint(`Notre ${year} s’ouvre le 1er janvier, à minuit passé ✦`) : setRecap(true))}
+            className={`press relative rounded-full px-4 py-2 text-sm font-semibold ${eve ? 'border border-gold/50 bg-gold/10 text-gold' : 'bg-gold text-night'}`}
+          >
             ✦ Notre {year}
+            {eve && <span className="font-normal opacity-80"> · demain</span>}
             {newRecap && (
               <motion.span
                 aria-hidden

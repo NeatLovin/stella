@@ -495,3 +495,38 @@ select {
 .featured-slide > * {
   margin-top: 0 !important;
 }
+
+/* Curseur « Devine le chiffre » du Wrap */
+.wrap-range {
+  appearance: none;
+  height: 0.5rem;
+  border-radius: 999px;
+  background: linear-gradient(90deg, var(--color-electric), var(--color-gold));
+  outline: none;
+}
+.wrap-range::-webkit-slider-thumb {
+  appearance: none;
+  width: 1.9rem;
+  height: 1.9rem;
+  border-radius: 999px;
+  background: #f4f6ff;
+  box-shadow: 0 0 18px rgb(255 255 255 / 0.7);
+  cursor: grab;
+}
+.wrap-range::-moz-range-thumb {
+  width: 1.9rem;
+  height: 1.9rem;
+  border: 0;
+  border-radius: 999px;
+  background: #f4f6ff;
+  box-shadow: 0 0 18px rgb(255 255 255 / 0.7);
+  cursor: grab;
+}
+
+/* Wrap sur grand écran (MacBook) : la colonne des stories est agrandie */
+@media (min-width: 1024px) and (min-height: 760px) {
+  .wrap-col {
+    zoom: 1.25;
+    height: calc(100% / 1.25);
+  }
+}
