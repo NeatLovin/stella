@@ -7,8 +7,9 @@ import { api, type BucketItem, type Dedication, type Reason, type Settings } fro
 import { formatLong } from '../lib/dates'
 import { GARDEN_OPENS } from '../lib/flowers'
 import { EASE_OUT, SPRING_POP } from '../lib/motion'
-import { recapSeenKey, recapStats, type RecapStats } from '../lib/newyear'
+import { recapSeenKey, recapStats, type RecapStats, type Wishes } from '../lib/newyear'
 import { parseSpotify, spotifyEmbedUrl } from '../lib/spotify'
+import { otherOf, readMe } from '../lib/me'
 import { wishesFor } from '../lib/wishes'
 import { beforeAfter, firstTimes, guessVerdict, monthByMonth, projectsOfYear, songOfYear, topWord, whoWroteRounds, type WhoRound } from '../lib/wrap'
 import { CATEGORIES } from '../pages/Projects'
@@ -297,7 +298,8 @@ interface WrapData {
   dedications: Dedication[]
   bucket: BucketItem[]
   notebookPages: number
-  nextWishes: number
+  /** Nos vœux pour l'année qui commence (dévoilés le 31 à 23 h) */
+  nextWishes: Wishes
 }
 
 async function loadWrap(year: number, settings: Settings): Promise<WrapData> {
@@ -322,7 +324,7 @@ async function loadWrap(year: number, settings: Settings): Promise<WrapData> {
     dedications: dedications.filter((d) => d.created_at.startsWith(String(year))),
     bucket,
     notebookPages: notebook?.pages.length ?? 0,
-    nextWishes: next ? (next.wishes.her ? 1 : 0) + (next.wishes.him ? 1 : 0) : 0,
+    nextWishes: next?.wishes ?? {},
   }
 }
 
@@ -812,22 +814,37 @@ function buildSlides(d: WrapData, settings: Settings): Slide[] {
     ),
   })
 
-  // ---- Vers l'année prochaine
-  if (d.nextWishes || st.advent.wishes) {
-    const n = d.nextWishes || st.advent.wishes
+  // ---- Nos vœux pour l'année qui commence (scellés en décembre, dévoilés ici)
+  const wishes = d.nextWishes
+  if (wishes.her || wishes.him) {
+    const me = readMe() ?? 'her'
+    const order = [me, otherOf(me)].filter((a) => wishes[a])
     out.push({
-      key: 'next',
+      key: 'wishes',
       bg: BG.teal,
+      interactive: true,
+      scroll: true,
       body: (
-        <div className="text-center">
-          <Kicker>Vers {st.year + 1}</Kicker>
-          <motion.p className="mt-6 text-[4rem]" initial={{ scale: 0.6, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} transition={{ ...SPRING_POP, delay: 0.2 }} aria-hidden>
-            📜
-          </motion.p>
-          <Line delay={0.5} className="font-display mt-3 text-[2rem] leading-tight">
-            {n} {s(n, 'vœu scellé', 'vœux scellés')}
+        <div>
+          <Kicker>Nos vœux pour {st.year + 1}</Kicker>
+          <Line delay={0.2} className="mt-2 text-mist">
+            Scellés en décembre, enfin dévoilés ✦
           </Line>
-          <Line delay={0.9} className="mt-3 text-mist">
+          <div className="mt-6 space-y-4">
+            {order.map((a, i) => (
+              <motion.div
+                key={a}
+                className="rounded-2xl border border-gold/40 bg-night/50 px-5 py-5"
+                initial={{ opacity: 0, y: 16, rotateX: 50 }}
+                animate={{ opacity: 1, y: 0, rotateX: 0 }}
+                transition={{ delay: 0.6 + i * 1.1, duration: 0.8, ease: EASE_OUT }}
+              >
+                <p className="text-sm tracking-wide text-gold">{a === 'her' ? her : his}</p>
+                <p className="font-display mt-2 text-[1.25rem] leading-snug whitespace-pre-line">{wishes[a]}</p>
+              </motion.div>
+            ))}
+          </div>
+          <Line delay={0.9 + order.length * 1.1} className="mt-6 text-center text-mist">
             On les relira ensemble le 31 décembre {st.year + 1}, pour voir ce qu’on en a fait.
           </Line>
         </div>

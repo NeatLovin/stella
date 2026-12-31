@@ -56,7 +56,7 @@ function useReviewable(year: number | null) {
 // ---------- Carte de l'accueil ----------
 
 /**
- * Carte « À la une » de fin d'année : le 31 décembre (récap + vœux à 23 h) et la première semaine
+ * Carte « À la une » de fin d'année : le 31 décembre (le Wrap, avec nos vœux, à 23 h) et la première semaine
  * de janvier (« Bonne année »). Ensuite, c'est la tuile « Décembre » qui prend le relais.
  */
 export function YearEndCard() {
@@ -65,7 +65,6 @@ export function YearEndCard() {
   const phase = yearEndPhase(today)
   const year = endingYear(today)
   const [recap, setRecap] = useState(false)
-  const [night, setNight] = useState(false)
   const [calendar, setCalendar] = useState(false)
   const [review, setReview] = useState(false)
   const [hint, setHint] = useState<string | null>(null)
@@ -79,15 +78,10 @@ export function YearEndCard() {
 
   if (!phase || year < FIRST_YEAR) return null
   const revealed = isWishRevealed(year, now)
-  const openWishes = () => {
-    if (revealed) setNight(true)
-    else setHint(`Patience… vos vœux se dévoilent à 23 h, dans ${untilLabel(wishRevealAt(year).getTime() - now.getTime())} ✦`)
-  }
 
   const overlays = (
     <>
       <Recap year={year} open={recap} onClose={() => setRecap(false)} />
-      <NewYearNight year={year} open={night} onClose={() => setNight(false)} />
       <AdventCalendar year={year} open={calendar} onClose={() => setCalendar(false)} />
       <WishReviewSheet year={year} open={review} onClose={() => setReview(false)} />
     </>
@@ -135,13 +129,6 @@ export function YearEndCard() {
               />
             )}
           </button>
-          <button
-            type="button"
-            onClick={openWishes}
-            className={`press rounded-full border px-4 py-2 text-sm ${revealed ? 'border-gold/60 bg-gold/10 text-gold' : 'border-white/15 text-mist'}`}
-          >
-            {revealed ? (eve ? '✨ Nos vœux sont prêts' : '✨ Nos vœux') : `✨ Nos vœux · à 23 h`}
-          </button>
           {reviewable && (
             <button type="button" onClick={() => setReview(true)} className="press rounded-full border border-gold/60 bg-gold/10 px-4 py-2 text-sm text-gold">
               📜 Nos vœux {year}, un an après
@@ -150,7 +137,9 @@ export function YearEndCard() {
           {!eve && <Chip onClick={() => setCalendar(true)}>Le calendrier</Chip>}
         </div>
         {eve && !revealed && (
-          <p className="mt-2 text-xs text-mist">Ils se dévoilent dans {untilLabel(wishRevealAt(year).getTime() - now.getTime())}, à lire ensemble avant minuit.</p>
+          <p className="mt-2 text-xs text-mist">
+            Notre {year} et vos vœux s’ouvrent dans {untilLabel(wishRevealAt(year).getTime() - now.getTime())}, à regarder ensemble avant minuit.
+          </p>
         )}
         <AnimatePresence>
           {hint && (
