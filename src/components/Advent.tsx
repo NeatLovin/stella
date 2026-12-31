@@ -118,7 +118,9 @@ export function useAdventBadge(): boolean {
   }, [])
   const today = todayISO()
   if (advent_live && today.slice(5) === '12-25') return !readOpened().includes(today) // la carte de Noël
-  if (/^01-0[1-7]$/.test(today.slice(5))) return !recapSeen(Number(today.slice(0, 4)) - 1) // le Wrap de l'année, la première semaine de janvier
+  // le Wrap de l'année : dès 23 h le 31 (avec les vœux), puis la première semaine de janvier
+  if (today.slice(5) === '12-31' && isWishRevealed(Number(today.slice(0, 4)), new Date())) return !recapSeen(Number(today.slice(0, 4)))
+  if (/^01-0[1-7]$/.test(today.slice(5))) return !recapSeen(Number(today.slice(0, 4)) - 1)
   const day = adventDayOf(today)
   if (!advent_live || day === null) return false
   return !readOpened().includes(adventDate(adventYear(today), day))
