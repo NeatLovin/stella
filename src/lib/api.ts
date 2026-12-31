@@ -321,8 +321,10 @@ function createSupabaseApi(): Api {
       if (item.image_path) await sb.storage.from(BUCKET).remove([item.image_path])
     },
     async uploadImage(blob, folder = 'wishlist') {
-      const path = `${folder}/${crypto.randomUUID()}.jpg`
-      check(await sb.storage.from(BUCKET).upload(path, blob, { contentType: 'image/jpeg', upsert: false }))
+      // d'habitude un JPEG compressé ; parfois l'original (PNG, WebP…) quand le navigateur n'a pas pu le relire
+      const type = /^image\/(png|webp|gif)$/.test(blob.type) ? blob.type : 'image/jpeg'
+      const path = `${folder}/${crypto.randomUUID()}.${type === 'image/jpeg' ? 'jpg' : type.slice(6)}`
+      check(await sb.storage.from(BUCKET).upload(path, blob, { contentType: type, upsert: false }))
       return path
     },
     async deleteImage(path) {
