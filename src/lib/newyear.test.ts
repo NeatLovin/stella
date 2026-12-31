@@ -14,7 +14,6 @@ const settings = {
   giverny_message: '',
   recap_message: '',
   wrap_song: '',
-  wrap_playlist: '',
   advent_live: true,
 } satisfies Settings
 

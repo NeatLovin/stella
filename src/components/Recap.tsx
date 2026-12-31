@@ -8,7 +8,7 @@ import { formatLong } from '../lib/dates'
 import { GARDEN_OPENS } from '../lib/flowers'
 import { EASE_OUT, SPRING_POP } from '../lib/motion'
 import { recapSeenKey, recapStats, type RecapStats } from '../lib/newyear'
-import { parseSpotify, spotifyEmbedUrl, spotifyOpenUrl } from '../lib/spotify'
+import { parseSpotify, spotifyEmbedUrl } from '../lib/spotify'
 import { wishesFor } from '../lib/wishes'
 import { beforeAfter, firstTimes, guessVerdict, monthByMonth, projectsOfYear, songOfYear, topWord, whoWroteRounds, type WhoRound } from '../lib/wrap'
 import { CATEGORIES } from '../pages/Projects'
@@ -259,13 +259,12 @@ interface WrapData {
   dedications: Dedication[]
   bucket: BucketItem[]
   notebookPages: number
-  voice: string | null
   nextWishes: number
 }
 
 async function loadWrap(year: number, settings: Settings): Promise<WrapData> {
   const soft = <T,>(p: Promise<T>, fallback: T) => p.catch(() => fallback)
-  const [reasons, timeline, dedications, adventDays, adventState, bucket, notebook, voice, next] = await Promise.all([
+  const [reasons, timeline, dedications, adventDays, adventState, bucket, notebook, next] = await Promise.all([
     api.getReasons(),
     api.getTimeline(),
     api.getDedications(),
@@ -273,7 +272,6 @@ async function loadWrap(year: number, settings: Settings): Promise<WrapData> {
     api.getAdventState(year),
     soft(api.getBucket(), [] as BucketItem[]),
     soft(api.getNotebook(), null),
-    soft(api.getWrapVoice(), null),
     soft(wishesFor(year + 1), null),
   ])
   const stats = recapStats({ year, settings, reasons, timeline, dedications, adventDays, adventState })
@@ -286,7 +284,6 @@ async function loadWrap(year: number, settings: Settings): Promise<WrapData> {
     dedications: dedications.filter((d) => d.created_at.startsWith(String(year))),
     bucket,
     notebookPages: notebook?.pages.length ?? 0,
-    voice,
     nextWishes: next ? (next.wishes.her ? 1 : 0) + (next.wishes.him ? 1 : 0) : 0,
   }
 }
@@ -638,7 +635,6 @@ function buildSlides(d: WrapData, settings: Settings): Slide[] {
 
   // ---- Notre son
   const song = parseSpotify(songOfYear(settings.wrap_song, st.memories, d.dedications))
-  const playlist = parseSpotify(settings.wrap_playlist)
   if (song || st.songs) {
     out.push({
       key: 'music',
@@ -662,13 +658,6 @@ function buildSlides(d: WrapData, settings: Settings): Slide[] {
                 allow="autoplay; clipboard-write; encrypted-media; fullscreen; picture-in-picture"
                 loading="lazy"
               />
-            </Line>
-          )}
-          {playlist && (
-            <Line delay={1.1} className="mt-5">
-              <a href={spotifyOpenUrl(playlist)} target="_blank" rel="noreferrer" className="btn-ghost inline-flex items-center gap-2">
-                ▶ Notre playlist
-              </a>
             </Line>
           )}
         </div>
@@ -796,7 +785,7 @@ function buildSlides(d: WrapData, settings: Settings): Slide[] {
     })
   }
 
-  // ---- Le mot de fin (et le vocal)
+  // ---- Le mot de fin
   const words = (settings.recap_message || 'Merci pour cette année.\n\nLe meilleur reste à venir.').split(/\n\s*\n/).filter(Boolean)
   out.push({
     key: 'end',
@@ -811,11 +800,6 @@ function buildSlides(d: WrapData, settings: Settings): Slide[] {
             </Line>
           ))}
         </div>
-        {d.voice && (
-          <Line delay={0.6 + words.length * 0.5} className="mt-8">
-            <Voice src={d.voice} label={`Un mot de ${his}`} />
-          </Line>
-        )}
       </div>
     ),
   })
@@ -952,45 +936,6 @@ function WhoWrote({ rounds, his, her }: { rounds: WhoRound[]; his: string; her: 
           </Line>
         </div>
       )}
-    </div>
-  )
-}
-
-/** Le vocal du mot de fin */
-function Voice({ src, label }: { src: string; label: string }) {
-  const audio = useRef<HTMLAudioElement>(null)
-  const [playing, setPlaying] = useState(false)
-  const [p, setP] = useState(0)
-  return (
-    <div className="mx-auto flex max-w-xs items-center gap-4 rounded-full border border-gold/40 bg-gold/10 py-2 pr-5 pl-2">
-      <button
-        type="button"
-        aria-label={playing ? 'Pause' : 'Écouter'}
-        onClick={() => {
-          const a = audio.current
-          if (!a) return
-          if (a.paused) void a.play()
-          else a.pause()
-        }}
-        className="press flex h-12 w-12 flex-none items-center justify-center rounded-full bg-gold text-xl text-night"
-      >
-        {playing ? '❚❚' : '▶'}
-      </button>
-      <div className="min-w-0 flex-1 text-left">
-        <p className="text-sm text-gold">{label}</p>
-        <div className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-white/15">
-          <div className="h-full rounded-full bg-gold" style={{ width: `${p * 100}%` }} />
-        </div>
-      </div>
-      <audio
-        ref={audio}
-        src={src}
-        preload="auto"
-        onPlay={() => setPlaying(true)}
-        onPause={() => setPlaying(false)}
-        onEnded={() => setPlaying(false)}
-        onTimeUpdate={(e) => setP(e.currentTarget.duration ? e.currentTarget.currentTime / e.currentTarget.duration : 0)}
-      />
     </div>
   )
 }

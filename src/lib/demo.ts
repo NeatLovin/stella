@@ -269,7 +269,6 @@ export function createDemoApi(): Api {
           'Premier paragraphe de démonstration pour le lys.\n\nDeuxième paragraphe, un peu plus long, pour voir la carte respirer.\n\nFin.',
         recap_message: 'Dernier mot de démonstration du récap.\n\nBonne année.',
         wrap_song: '',
-        wrap_playlist: '',
         advent_live: true,
       }
     },
@@ -392,9 +391,6 @@ export function createDemoApi(): Api {
     },
     async listFiles() {
       return []
-    },
-    async getWrapVoice() {
-      return null
     },
     async getNotebook() {
       return demoNotebook()

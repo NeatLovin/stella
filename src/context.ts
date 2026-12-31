@@ -14,7 +14,6 @@ export const SettingsContext = createContext<Settings>({
   giverny_message: '',
   recap_message: '',
   wrap_song: '',
-  wrap_playlist: '',
 })
 export const useSettings = () => useContext(SettingsContext)
 
