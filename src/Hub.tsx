@@ -24,6 +24,7 @@ import { Home } from './pages/Home'
 import { Jar } from './pages/Jar'
 import { Timeline } from './pages/Timeline'
 import { Wishlist } from './pages/Wishlist'
+import { WrapPreview } from './pages/WrapPreview'
 
 /** Tout le site après connexion (chargé séparément de l'écran de mot de passe). */
 export default function Hub() {
@@ -123,6 +124,7 @@ function AnimatedRoutes() {
           <Route path="/projets" element={<Projects />} />
           <Route path="/nymphea" element={<FlowerPreview />} />
           <Route path="/jardin" element={<Garden />} />
+          <Route path="/apercu-wrap-x7k2" element={<WrapPreview />} />
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
       </motion.div>
