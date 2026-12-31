@@ -33,7 +33,9 @@ export async function compressImage(file: File, maxSize = 1200, quality = 0.85):
     throw new Error('Cette photo n’a pas pu être lue. Essaie une capture d’écran de la photo, ou exporte-la en JPG depuis la galerie.')
   }
   try {
-    const scale = Math.min(1, maxSize / Math.max(img.width, img.height))
+    // les captures d'écran (très hautes) gardent plus de pixels, pour que le texte reste lisible
+    const tall = Math.max(img.width, img.height) / Math.min(img.width, img.height) > 1.7
+    const scale = Math.min(1, (tall ? maxSize * 1.8 : maxSize) / Math.max(img.width, img.height))
     const w = Math.max(1, Math.round(img.width * scale))
     const h = Math.max(1, Math.round(img.height * scale))
     const canvas = document.createElement('canvas')

@@ -1,5 +1,5 @@
 import { AnimatePresence, animate, motion } from 'motion/react'
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { createContext, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { useSettings } from '../context'
 import { useDialog } from '../hooks/useDialog'
@@ -30,6 +30,8 @@ interface Slide {
   ms?: number
   /** Story à jouer : pas d'avance automatique */
   interactive?: boolean
+  /** Contenu qui peut dépasser l'écran : on le fait défiler */
+  scroll?: boolean
 }
 
 export function Recap({ year, open, onClose, preview = false }: { year: number; open: boolean; onClose: () => void; preview?: boolean }) {
@@ -39,6 +41,8 @@ export function Recap({ year, open, onClose, preview = false }: { year: number; 
   const [error, setError] = useState(false)
   const [index, setIndex] = useState(0)
   const [paused, setPaused] = useState(false)
+  // Photo agrandie en plein écran (la story attend)
+  const [zoom, setZoom] = useState<string | null>(null)
   const [progress, setProgressState] = useState(0)
   const progressRef = useRef(0)
   const setProgress = (p: number) => {
@@ -92,7 +96,7 @@ export function Recap({ year, open, onClose, preview = false }: { year: number; 
 
   // Avance automatique, sauf sur la dernière story, les stories à jouer et pendant la pause
   useEffect(() => {
-    if (!open || !slides.length || index >= last || paused || waits) return
+    if (!open || !slides.length || index >= last || paused || waits || zoom) return
     let start = performance.now() - progressRef.current * ms
     let raf = 0
     const tick = (t: number) => {
@@ -108,9 +112,10 @@ export function Recap({ year, open, onClose, preview = false }: { year: number; 
     }
     raf = requestAnimationFrame(tick)
     return () => cancelAnimationFrame(raf)
-  }, [open, index, paused, slides.length, last, waits, ms])
+  }, [open, index, paused, slides.length, last, waits, ms, zoom])
 
   const go = (d: number) => {
+    setZoom(null)
     setProgress(0)
     setIndex((i) => Math.max(0, Math.min(last, i + d)))
   }
@@ -143,6 +148,7 @@ export function Recap({ year, open, onClose, preview = false }: { year: number; 
           animate={{ opacity: 1 }}
           exit={{ opacity: 0 }}
         >
+          <ZoomContext.Provider value={setZoom}>
           <AnimatePresence initial={false}>
             {slide && (
               <motion.div
@@ -206,6 +212,7 @@ export function Recap({ year, open, onClose, preview = false }: { year: number; 
                 setPaused(false)
                 if (isControl(e.target)) return
                 if (performance.now() - down.current > 350) return
+                if (index === last) return // le mot de fin se lit (et se fait défiler) tranquillement
                 const r = e.currentTarget.getBoundingClientRect()
                 go(e.clientX - r.left < r.width / 3 ? -1 : 1)
               }}
@@ -218,13 +225,13 @@ export function Recap({ year, open, onClose, preview = false }: { year: number; 
                 {slide && (
                   <motion.div
                     key={slide.key}
-                    className={`flex h-full flex-col pb-10 ${slide.photo ? 'justify-end' : 'justify-center'}`}
+                    className={`flex h-full flex-col pb-10 ${slide.scroll ? 'wrap-scroll overflow-y-auto overscroll-contain pt-4' : slide.photo ? 'justify-end' : 'justify-center'}`}
                     initial={{ opacity: 0, y: 24 }}
                     animate={{ opacity: 1, y: 0 }}
                     exit={{ opacity: 0, y: -16 }}
                     transition={{ duration: 0.5, ease: EASE_OUT }}
                   >
-                    {slide.body}
+                    <div className={slide.scroll ? 'my-auto' : ''}>{slide.body}</div>
                     {index === last && (
                       <div className="mt-10 flex justify-center gap-3">
                         <button type="button" className="btn-ghost" onClick={() => go(-last)}>
@@ -242,10 +249,38 @@ export function Recap({ year, open, onClose, preview = false }: { year: number; 
             {index === 0 && slides.length > 1 && <p className="text-center text-xs text-mist/70">Touche l’écran pour avancer</p>}
             {waits && index < last && <p className="text-center text-xs text-mist/70">Touche à droite pour continuer →</p>}
           </div>
+          </ZoomContext.Provider>
+          <AnimatePresence>
+            {zoom && (
+              <motion.button
+                type="button"
+                aria-label="Fermer la photo"
+                className="fixed inset-0 z-[66] flex items-center justify-center bg-black/92 p-3"
+                onClick={() => setZoom(null)}
+                initial={{ opacity: 0 }}
+                animate={{ opacity: 1 }}
+                exit={{ opacity: 0 }}
+              >
+                <motion.img src={zoom} alt="" className="max-h-full max-w-full rounded-lg object-contain" initial={{ scale: 0.94 }} animate={{ scale: 1 }} transition={{ duration: 0.3, ease: EASE_OUT }} />
+              </motion.button>
+            )}
+          </AnimatePresence>
         </motion.div>
       )}
     </AnimatePresence>,
     document.body,
+  )
+}
+
+const ZoomContext = createContext<(src: string) => void>(() => {})
+
+/** Une photo qu'on peut toucher pour la voir en grand (en entier, pour lire une capture par exemple) */
+function Zoomable({ src, className }: { src: string; className: string }) {
+  const zoom = useContext(ZoomContext)
+  return (
+    <button type="button" className="press block w-full" onClick={() => zoom(src)} aria-label="Voir la photo en grand">
+      <img src={src} alt="" className={className} />
+    </button>
   )
 }
 
@@ -439,47 +474,59 @@ function buildSlides(d: WrapData, settings: Settings): Slide[] {
         </div>
       ),
     })
-    for (const month of monthByMonth(st.memories)) {
-      // le premier souvenir a déjà sa story (« Là où tout a commencé ») : on prend un autre souvenir du mois, ou on saute le mois
-      let m = month
-      if (st.first && m.event.id === st.first.id) {
-        const others = st.memories.filter((e) => e.id !== st.first?.id && Number(e.date_start.slice(5, 7)) - 1 === m.month)
-        if (!others.length) continue
-        const ev = others.find((e) => e.highlight) ?? others.find((e) => e.image_path) ?? others[0]
-        m = { ...m, event: ev, count: others.length }
-      }
-      const pic = photo(m.event.image_path)
+    for (const m of monthByMonth(st.memories)) {
+      // tous les souvenirs du mois (sauf le tout premier, qui a déjà sa story) : titres et photos
+      const items = st.memories.filter((e) => e.id !== st.first?.id && Number(e.date_start.slice(5, 7)) - 1 === m.month)
+      if (!items.length) continue
+      const single = items.length === 1 ? items[0] : null
+      const cols = items.length > 6 ? 'grid-cols-3' : 'grid-cols-2'
       out.push({
         key: `month-${m.month}`,
         bg: [BG.blue, BG.violet, BG.teal, BG.gold][m.month % 4],
-        photo: pic,
-        ms: 6500,
+        ms: 4500 + items.length * 1100,
+        scroll: true,
         body: (
           <div>
             <motion.p
-              className="font-display glow-text text-[clamp(3.6rem,19vw,5.5rem)] leading-none capitalize"
+              className="font-display glow-text text-[clamp(3rem,15vw,4.6rem)] leading-none capitalize"
               initial={{ opacity: 0, y: 16 }}
               animate={{ opacity: 1, y: 0 }}
               transition={{ duration: 0.7, ease: EASE_OUT }}
             >
               {MONTHS[m.month]}
             </motion.p>
-            <Line delay={0.4} className="mt-3 text-sm tracking-wide text-gold">
-              {dayMonth(m.event.date_start)}
-              {m.event.date_end && m.event.date_end !== m.event.date_start ? ` → ${dayMonth(m.event.date_end)}` : ''}
+            <Line delay={0.25} className="mt-1 text-sm text-mist">
+              {items.length} {s(items.length, 'souvenir', 'souvenirs')}
             </Line>
-            <Line delay={0.6} className="font-display mt-1 text-[1.9rem] leading-tight">
-              {m.event.icon} {m.event.title}
-            </Line>
-            {m.event.description && (
-              <Line delay={1} className={`mt-3 leading-relaxed ${pic ? 'text-starlight/90' : 'text-mist'}`}>
-                {short(m.event.description)}
-              </Line>
-            )}
-            {m.count > 1 && (
-              <Line delay={1.4} className="mt-4 text-sm text-mist">
-                + {m.count - 1} {s(m.count - 1, 'autre souvenir', 'autres souvenirs')} en {MONTHS[m.month]}
-              </Line>
+            {single ? (
+              <motion.div className="mt-5" initial={{ opacity: 0, y: 14 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.4, duration: 0.6, ease: EASE_OUT }}>
+                {photo(single.image_path) && <Zoomable src={photo(single.image_path)!} className="max-h-[56dvh] w-full rounded-xl object-contain" />}
+                <p className="font-display mt-3 text-[1.6rem] leading-tight">
+                  {single.icon} {single.title}
+                </p>
+              </motion.div>
+            ) : (
+              <div className={`mt-5 grid ${cols} gap-x-3 gap-y-4`}>
+                {items.map((e, k) => (
+                  <motion.div
+                    key={e.id}
+                    initial={{ opacity: 0, y: 12, scale: 0.96 }}
+                    animate={{ opacity: 1, y: 0, scale: 1 }}
+                    transition={{ delay: 0.4 + k * 0.35, duration: 0.5, ease: EASE_OUT }}
+                  >
+                    {photo(e.image_path) ? (
+                      <Zoomable src={photo(e.image_path)!} className="aspect-[4/3] w-full rounded-lg object-cover shadow-[0_8px_20px_rgb(0_0_0/0.35)]" />
+                    ) : (
+                      <div className="flex aspect-[4/3] w-full items-center justify-center rounded-lg border border-white/10 bg-white/[0.05] text-[2.2rem]" aria-hidden>
+                        {e.icon}
+                      </div>
+                    )}
+                    <p className="mt-1.5 line-clamp-2 text-[0.92rem] leading-snug">
+                      {e.icon} {e.title}
+                    </p>
+                  </motion.div>
+                ))}
+              </div>
             )}
           </div>
         ),
@@ -790,15 +837,17 @@ function buildSlides(d: WrapData, settings: Settings): Slide[] {
 
   // ---- Le mot de fin
   const words = (settings.recap_message || 'Merci pour cette année.\n\nLe meilleur reste à venir.').split(/\n\s*\n/).filter(Boolean)
+  const long = words.join(' ').length > 420
   out.push({
     key: 'end',
     bg: BG.deep,
+    scroll: true,
     body: (
       <div className="text-center">
         <Kicker>Bonne année {st.year + 1}</Kicker>
-        <div className="mt-5 space-y-4">
+        <div className={`mt-5 ${long ? 'space-y-3' : 'space-y-4'}`}>
           {words.map((p, i) => (
-            <Line key={i} delay={0.3 + i * 0.5} className="font-display text-[1.45rem] leading-snug">
+            <Line key={i} delay={0.3 + i * 0.45} className={`font-display ${long ? 'text-[1.12rem] leading-relaxed' : 'text-[1.45rem] leading-snug'}`}>
               {p.trim()}
             </Line>
           ))}

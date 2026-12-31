@@ -530,3 +530,11 @@ select {
     height: calc(100% / 1.25);
   }
 }
+
+/* Wrap : stories qui défilent (mot de fin long, mois chargés), sans barre visible */
+.wrap-scroll {
+  scrollbar-width: none;
+}
+.wrap-scroll::-webkit-scrollbar {
+  display: none;
+}
