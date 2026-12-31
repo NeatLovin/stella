@@ -4,7 +4,7 @@ import { useDialog } from '../hooks/useDialog'
 import { createPortal } from 'react-dom'
 import { IconChevron } from './icons'
 
-export interface LightboxImage {
+interface LightboxImage {
   src?: string
   alt: string
 }

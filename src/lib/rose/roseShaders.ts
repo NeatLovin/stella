@@ -1,7 +1,7 @@
 // Adapté de « Rose of 117 Languages » (MIT, voir LICENSE dans ce dossier).
 import * as THREE from 'three';
 
-export const ROSE_VERTEX_SHADER = /* glsl */ `
+const ROSE_VERTEX_SHADER = /* glsl */ `
   attribute vec4 aUvRect;
   attribute vec4 aScatterPosScale;
   attribute vec4 aBudPosAspect;
@@ -168,7 +168,7 @@ export const ROSE_VERTEX_SHADER = /* glsl */ `
   }
 `;
 
-export const ROSE_FRAGMENT_SHADER = /* glsl */ `
+const ROSE_FRAGMENT_SHADER = /* glsl */ `
   uniform sampler2D uAtlas;
   uniform float uBloomProgress;
   uniform float uMacroDim;

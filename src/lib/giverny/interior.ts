@@ -1020,4 +1020,3 @@ export function buildInterior() {
   }
 }
 
-export type Interior = ReturnType<typeof buildInterior>

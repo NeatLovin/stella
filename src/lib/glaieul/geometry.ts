@@ -7,7 +7,7 @@ import type { FragmentEntry } from './reasonAtlas'
 
 export const PART_PETAL = 0
 export const PART_SEPAL = 1
-export const PART_STEM = 2
+const PART_STEM = 2
 export const PART_LEAF = 3
 
 export interface Buffers {
@@ -23,7 +23,7 @@ export interface Buffers {
   timing: Float32Array
 }
 
-export interface PetalMeta {
+interface PetalMeta {
   floret: number
   outer: boolean
   pos: THREE.Vector3
@@ -107,8 +107,8 @@ const C = {
   green3: new THREE.Color('#6ee7b7'),
 }
 
-export const STEM_BOTTOM = -3.8
-export const STEM_TOP = 3.3
+const STEM_BOTTOM = -3.8
+const STEM_TOP = 3.3
 
 export function buildGlaieul(entries: FragmentEntry[]): GlaieulGeometry {
   const rand = rng(1989)

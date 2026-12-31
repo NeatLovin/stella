@@ -35,7 +35,7 @@ interface Slide {
   scroll?: boolean
 }
 
-export function Recap({ year, open, onClose, preview = false }: { year: number; open: boolean; onClose: () => void; preview?: boolean }) {
+export function Recap({ year, open, onClose }: { year: number; open: boolean; onClose: () => void }) {
   const root = useRef<HTMLDivElement>(null)
   const settings = useSettings()
   const [data, setData] = useState<WrapData | null>(null)
@@ -57,22 +57,19 @@ export function Recap({ year, open, onClose, preview = false }: { year: number; 
     let alive = true
     setIndex(0)
     setError(false)
-    // un aperçu ne compte pas comme « vu »
-    if (!preview) {
-      try {
-        localStorage.setItem(recapSeenKey(year), '1')
-      } catch {
-        // stockage indisponible
-      }
-      window.dispatchEvent(new Event('stella:advent'))
+    try {
+      localStorage.setItem(recapSeenKey(year), '1')
+    } catch {
+      // stockage indisponible
     }
+    window.dispatchEvent(new Event('stella:advent'))
     loadWrap(year, settings)
       .then((d) => alive && setData(d))
       .catch(() => alive && setError(true))
     return () => {
       alive = false
     }
-  }, [open, year, settings, preview])
+  }, [open, year, settings])
 
   useEffect(() => {
     if (!open) return

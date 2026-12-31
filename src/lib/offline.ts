@@ -21,7 +21,7 @@ export function writeCache(key: string, value: unknown) {
 }
 
 /** Efface toutes les copies locales (déconnexion). */
-export function clearCache() {
+function clearCache() {
   try {
     for (const k of Object.keys(localStorage)) if (k.startsWith(PREFIX)) localStorage.removeItem(k)
   } catch {

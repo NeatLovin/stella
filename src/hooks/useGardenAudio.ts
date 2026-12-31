@@ -4,7 +4,7 @@ import { api } from '../lib/api'
 // Musique du jardin depuis un fichier audio privé (Supabase Storage, lien signé : jamais dans le dépôt public).
 // Lecture en boucle, volume réglable et mémorisé, fondu à l'entrée. Si le fichier n'est pas là, `available` reste faux.
 
-export const GARDEN_AUDIO_PATH = 'music/giverny.mp3'
+const GARDEN_AUDIO_PATH = 'music/giverny.mp3'
 const VOL_KEY = 'stella.gardenVolume'
 
 const readVolume = () => {

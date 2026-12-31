@@ -113,7 +113,7 @@ export interface WishlistItem {
   offered?: boolean
 }
 
-export type WishlistInput = { name: string; url: string | null; image_path: string | null }
+type WishlistInput = { name: string; url: string | null; image_path: string | null }
 
 export interface Api {
   getSession(): Promise<Session | null>

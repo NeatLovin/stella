@@ -1,22 +1,9 @@
 // Adapté de « Rose of 117 Languages » (MIT, voir LICENSE dans ce dossier).
 import * as THREE from 'three';
 
-export type PhaseId = 'bud' | 'stem' | 'bloom' | 'quote';
+type PhaseId = 'bud' | 'stem' | 'bloom' | 'quote';
 
-export interface PhaseInfo {
-  id: PhaseId;
-  label: string;
-  startSec: number;
-}
-
-export const TOTAL_DURATION = 25.0;
-
-export const PHASES: PhaseInfo[] = [
-  { id: 'bud', label: 'bud', startSec: 0.0 },
-  { id: 'stem', label: 'stem', startSec: 3.0 },
-  { id: 'bloom', label: 'bloom', startSec: 5.5 },
-  { id: 'quote', label: 'quote', startSec: 23.5 },
-];
+const TOTAL_DURATION = 25.0;
 
 function clamp(v: number, lo: number, hi: number): number {
   return Math.max(lo, Math.min(hi, v));

@@ -14,8 +14,8 @@ export interface Ovulation {
 export type Phase =
   "menstruelle" | "folliculaire" | "ovulation" | "luteale" | "retard";
 
-export const DEFAULT_CYCLE = 28;
-export const DEFAULT_PERIOD = 5;
+const DEFAULT_CYCLE = 28;
+const DEFAULT_PERIOD = 5;
 export const LUTEAL = 14;
 const MAX_CYCLES = 6;
 
@@ -47,7 +47,7 @@ export type Confidence = "faible" | "moyenne" | "bonne";
 const mean = (xs: number[]) => xs.reduce((a, b) => a + b, 0) / xs.length;
 
 /** Durées des derniers cycles comptés (21 à 45 jours), du plus ancien au plus récent */
-export function recentCycleLengths(periods: Period[]): number[] {
+function recentCycleLengths(periods: Period[]): number[] {
   const starts = [...periods].map((p) => p.start_date).sort();
   const gaps: number[] = [];
   for (let i = 1; i < starts.length; i++) {
@@ -192,7 +192,7 @@ export function markDay(
   return null;
 }
 
-export interface PastCycle {
+interface PastCycle {
   start: ISODate;
   /** Durée du cycle en jours (jusqu'aux règles suivantes) */
   length: number;

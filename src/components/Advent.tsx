@@ -1671,7 +1671,7 @@ function treeDecor() {
 // ---------- Les bons après décembre ----------
 
 /** Les bons restent utilisables jusqu'à la fin de l'hiver : le 20 mars de l'année suivante */
-export const couponDeadline = (adventDateISO: string): ISODate => `${Number(adventDateISO.slice(0, 4)) + 1}-03-20`
+const couponDeadline = (adventDateISO: string): ISODate => `${Number(adventDateISO.slice(0, 4)) + 1}-03-20`
 const couponDeadlineLabel = (adventDateISO: string) => `le ${formatLong(couponDeadline(adventDateISO))}`
 
 /**

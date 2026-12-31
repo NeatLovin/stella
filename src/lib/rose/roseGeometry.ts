@@ -2,17 +2,17 @@
 import * as THREE from 'three';
 import type { PhraseAtlasEntry } from './textAtlas';
 
-export const PETAL_INSTANCES = 19200;
-export const SEPAL_INSTANCES = 650;
-export const STEM_INSTANCES = 1236;
-export const LEAF_INSTANCES = 1100;
-export const BASE_INSTANCES = SEPAL_INSTANCES + STEM_INSTANCES + LEAF_INSTANCES; // 2,986 exact
+const PETAL_INSTANCES = 19200;
+const SEPAL_INSTANCES = 650;
+const STEM_INSTANCES = 1236;
+const LEAF_INSTANCES = 1100;
+const BASE_INSTANCES = SEPAL_INSTANCES + STEM_INSTANCES + LEAF_INSTANCES; // 2,986 exact
 export const TOTAL_INSTANCES = PETAL_INSTANCES + BASE_INSTANCES; // 22,186 exact
 
 export const PART_PETAL = 0.0;
-export const PART_SEPAL = 1.0;
-export const PART_STEM = 2.0;
-export const PART_LEAF = 3.0;
+const PART_SEPAL = 1.0;
+const PART_STEM = 2.0;
+const PART_LEAF = 3.0;
 
 export interface RoseInstanceMetadata {
   languageIndex: number;
@@ -20,7 +20,7 @@ export interface RoseInstanceMetadata {
   bloomPos: THREE.Vector3;
 }
 
-export interface PackedAttributeBuffers {
+interface PackedAttributeBuffers {
   count: number;
   uvRect: Float32Array;           // vec4: u0, v0, u1, v1
   scatterPosScale: Float32Array;  // vec4: scatterPos.xyz, quadScale
@@ -230,7 +230,7 @@ function computeSurfaceFrame(
   quatOut.setFromRotationMatrix(mat);
 }
 
-export function createStemCurve(): THREE.CatmullRomCurve3 {
+function createStemCurve(): THREE.CatmullRomCurve3 {
   return new THREE.CatmullRomCurve3([
     new THREE.Vector3(0.0, -0.24, 0.0),
     new THREE.Vector3(0.04, -0.88, 0.03),

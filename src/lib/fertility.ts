@@ -16,7 +16,7 @@ const marginOf = (s: Ok) => (s.ovulationIsManual ? 0 : s.usingDefaults || s.conf
 const ovulations = (s: Ok) => [0, 1, 2].map((k) => (k === 0 ? s.ovulation : plusDays(s.nextPeriod, k * s.cycleLength - LUTEAL)));
 
 /** Fenêtres fertiles : 5 jours avant l'ovulation jusqu'au lendemain (+ marge), les plus fertiles = 2 jours avant et le jour même */
-export function fertileWindows(s: CycleState): { from: ISODate; to: ISODate; peakFrom: ISODate; peakTo: ISODate }[] {
+function fertileWindows(s: CycleState): { from: ISODate; to: ISODate; peakFrom: ISODate; peakTo: ISODate }[] {
   if (s.status !== "ok") return [];
   const m = marginOf(s);
   return ovulations(s).map((o) => ({

@@ -4,7 +4,7 @@ import { toISO, type ISODate } from './dates'
 
 export type AdventKind = 'mot' | 'lettre' | 'bon' | 'souvenir' | 'son' | 'film' | 'defi' | 'quiz' | 'jeu' | 'rdv' | 'voeu'
 
-export interface QuizQuestion {
+interface QuizQuestion {
   q: string
   options: string[]
   /** Index de la bonne réponse */
@@ -13,7 +13,7 @@ export interface QuizQuestion {
   comment?: string
 }
 
-export interface AdventExtra {
+interface AdventExtra {
   /** Bon : ce qu'il permet (« un massage ») */
   coupon?: string
   /** Souvenir : photo dans le stockage privé */

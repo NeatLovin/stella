@@ -1,4 +1,4 @@
-export type SpotifyKind = 'track' | 'album' | 'playlist' | 'episode'
+type SpotifyKind = 'track' | 'album' | 'playlist' | 'episode'
 
 export interface SpotifyRef {
   kind: SpotifyKind

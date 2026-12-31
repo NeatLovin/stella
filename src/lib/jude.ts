@@ -33,7 +33,7 @@ const C = {
 }
 
 /** Point d'attache de chaque morceau (centre de rotation quand il penche ou tombe). */
-export const PIVOT: Record<PartId, [number, number]> = {
+const PIVOT: Record<PartId, [number, number]> = {
   head: [100, 118],
   earL: [70, 46],
   earR: [130, 46],
@@ -142,7 +142,7 @@ function buildShapes() {
 }
 const S = () => (shapes ??= buildShapes())
 
-export function partPath(part: PartId): Path2D {
+function partPath(part: PartId): Path2D {
   return S()[part]
 }
 
@@ -160,7 +160,7 @@ function unplace(part: PartId, x: number, y: number, pl: Placement | null): [num
 }
 
 /** Jude vacille autour de ses pieds : seuls les morceaux encore attachés bougent. */
-export const WOBBLE_PIVOT: [number, number] = [100, 248]
+const WOBBLE_PIVOT: [number, number] = [100, 248]
 
 export function isDetached(part: PartId, damage: number) {
   const pl = restingPlacement(part, damage)
@@ -528,7 +528,7 @@ export function drawJude(
 }
 
 /** Ce qui reste de Jude : un tas de rembourrage, des lambeaux de jean et ses yeux-boutons. */
-export function drawRemains(ctx: CanvasRenderingContext2D, holes: Hole[] = []) {
+function drawRemains(ctx: CanvasRenderingContext2D, holes: Hole[] = []) {
   ctx.fillStyle = 'rgba(0,0,0,.3)'
   ctx.beginPath()
   ctx.ellipse(100, 250, 80, 8, 0, 0, Math.PI * 2)

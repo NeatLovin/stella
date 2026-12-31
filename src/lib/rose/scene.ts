@@ -16,8 +16,8 @@ import { buildRoseGeometryBuffers, PART_PETAL, TOTAL_INSTANCES, type RoseInstanc
 import { createRoseMaterial } from './roseShaders'
 import { evaluateTimeline, sampleCameraCurve } from './timeline'
 
-export const ROSE_PHRASES = TOTAL_INSTANCES
-export const ROSE_LANGUAGES = LANGUAGES.length
+const ROSE_PHRASES = TOTAL_INSTANCES
+const ROSE_LANGUAGES = LANGUAGES.length
 
 // 0 → 20 s : bouton, tige, éclosion, gros plans · 20.2 → 24 s : « Je t'aime » de près · puis retour à la rose entière
 const ROSE_END = 20.0

@@ -20,7 +20,7 @@ export interface ReasonAtlas {
 const FONT = '"Noto Sans", "Helvetica Neue", Arial, sans-serif'
 
 /** Coupe une phrase en morceaux d'environ `max` caractères, sans couper les mots. */
-export function splitReason(text: string, max = 24): string[] {
+function splitReason(text: string, max = 24): string[] {
   const words = text.replace(/\s+/g, ' ').trim().split(' ').filter(Boolean)
   const out: string[] = []
   let cur = ''

@@ -42,7 +42,7 @@ const STATIONS: Record<StationId, { x: number; z: number; water?: boolean }> = {
 const NEAR = 2.4
 
 /** Ordinateur ou grand écran : plus de touches, plus fines, rendu plus net */
-export const isLargeScreen = () => Math.min(window.innerWidth, window.innerHeight) >= 700
+const isLargeScreen = () => Math.min(window.innerWidth, window.innerHeight) >= 700
 
 // ---------- Touches de pinceau (instances) ----------
 
