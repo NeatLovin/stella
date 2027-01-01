@@ -65,6 +65,10 @@ function limb(a: THREE.Vector3, b: THREE.Vector3, r0: number, r1: number, seg = 
 export interface StructureOptions {
   bridge: { x: number; z0: number; z1: number; deckY: (z: number) => number }
   willows: { x: number; z: number; h: number }[]
+  /** arceaux de fer au-dessus de l'allée : positions en z, demi-largeur et hauteur */
+  arches: { zs: number[]; rx: number; h: number }
+  /** autres arbres : pied, hauteur du tronc, épaisseur, et envergure des branches */
+  trees: { x: number; z: number; h: number; r: number; spread: number }[]
 }
 
 export function buildStructures(scene: THREE.Scene, o: StructureOptions) {
@@ -166,6 +170,35 @@ export function buildStructures(scene: THREE.Scene, o: StructureOptions) {
     }
   }
 
+  // ================= Arceaux de fer de la grande allée =================
+  // ils ne se reflètent pas dans le bassin : inutile de les dessiner deux fois
+  const own = parts.length
+  const { zs, rx, h: ah } = o.arches
+  const hoop = (t: number) => [Math.cos(t) * rx, Math.sin(t) * ah] as const
+  for (const z of zs)
+    for (const dz of [-0.16, 0.16])
+      for (let i = 0; i < 18; i++) {
+        const [x0, y0] = hoop((i / 18) * Math.PI)
+        const [x1, y1] = hoop(((i + 1) / 18) * Math.PI)
+        add(limb(V(x0, y0, z + dz), V(x1, y1, z + dz), 0.028, 0.028, 5), GREEN_DARK, 0.03)
+      }
+  // ================= Troncs des autres arbres =================
+  for (const t of o.trees) {
+    const lean = (r() - 0.5) * 0.25 * t.h * 0.3
+    const top = V(t.x + lean, t.h, t.z + (r() - 0.5) * 0.2)
+    const mid = V(t.x + lean * 0.3, t.h * 0.5, t.z)
+    add(limb(V(t.x, -0.1, t.z), mid, t.r, t.r * 0.8, 9), BARK[0], 0.05)
+    add(limb(mid, top, t.r * 0.8, t.r * 0.6, 9), BARK[1], 0.05)
+    if (!t.spread) continue
+    for (let k = 0; k < 6; k++) {
+      const a = (k / 6) * Math.PI * 2 + r()
+      const s0 = mid.clone().lerp(top, 0.55 + r() * 0.45)
+      const e = V(s0.x + Math.cos(a) * t.spread, s0.y + t.spread * (0.45 + r() * 0.5), s0.z + Math.sin(a) * t.spread)
+      add(limb(s0, e, t.r * 0.42, t.r * 0.12, 6), BARK[k % 3], 0.05)
+    }
+  }
+
+  const near = mergeGeometries(parts.slice(0, own), false)
   const geo = mergeGeometries(parts, false)
   parts.forEach((p) => p.dispose())
   geo.computeBoundingSphere()
@@ -174,14 +207,17 @@ export function buildStructures(scene: THREE.Scene, o: StructureOptions) {
   scene.add(mesh)
   // reflet dans le bassin : la même chose à l'envers, plus sombre et bleutée (vue à travers l'eau)
   const mirrorMat = new THREE.MeshBasicMaterial({ vertexColors: true, color: new THREE.Color(0.62, 0.66, 0.86) })
-  const mirror = new THREE.Mesh(geo, mirrorMat)
+  near.computeBoundingSphere()
+  const mirror = new THREE.Mesh(near, mirrorMat)
   mirror.scale.y = -1
   scene.add(mirror)
 
   return {
+    materials: [mat, mirrorMat],
     dispose() {
       scene.remove(mesh, mirror)
       geo.dispose()
+      near.dispose()
       mat.dispose()
       mirrorMat.dispose()
     },

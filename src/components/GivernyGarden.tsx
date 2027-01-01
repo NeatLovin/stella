@@ -7,6 +7,7 @@ import { useGardenAudio } from '../hooks/useGardenAudio'
 import { useSpotifyLoop } from '../hooks/useSpotifyLoop'
 import { api } from '../lib/api'
 import { FLOWERS, isBloomed, isSecretDate, type FlowerId } from '../lib/flowers'
+import { MOODS, nextMood, readMood, saveMood, type MoodId } from '../lib/giverny/hours'
 import { loadImage, monetize } from '../lib/monetize'
 import type { GardenSpot, GivernyHandle } from '../lib/giverny/scene'
 import { GlaieulFlower } from './GlaieulFlower'
@@ -144,6 +145,23 @@ function Garden({ onClose }: { onClose: () => void }) {
       cancelled = true
     }
   }, [])
+  // l'heure du jour : Monet peignait la même scène du matin au soir
+  const [mood, setMood] = useState<MoodId>(() => readMood() ?? 'jour')
+  const [moodKnown, setMoodKnown] = useState(() => readMood() !== null)
+  const [moodLabel, setMoodLabel] = useState('')
+  const changeMood = () => {
+    const id = nextMood(mood)
+    setMood(id)
+    saveMood(id)
+    setMoodKnown(true)
+    setMoodLabel(MOODS.find((m) => m.id === id)?.label ?? '')
+    garden.current?.setMood(id)
+  }
+  useEffect(() => {
+    if (!moodLabel) return
+    const t = window.setTimeout(() => setMoodLabel(''), 2600)
+    return () => clearTimeout(t)
+  }, [moodLabel])
   const [wantIn, setWantIn] = useState(false)
   const [visits] = useState(readVisits) // visites précédentes, à l'ouverture
   // « Nos fleurs » dans le jardin (la collection n'a plus de bouton sur l'accueil à partir du 24 décembre)
@@ -221,14 +239,15 @@ function Garden({ onClose }: { onClose: () => void }) {
   useEffect(() => {
     if (ready && photoUrls?.length) garden.current?.setPaintings(photoUrls)
   }, [ready, photoUrls])
-  const keysRef = useRef({ openIt, enter, toggle: music.toggle, phase, toggleFlowers, showFlowers, spot, openNote, showNote })
-  keysRef.current = { openIt, enter, toggle: music.toggle, phase, toggleFlowers, showFlowers, spot, openNote, showNote }
+  const keysRef = useRef({ changeMood, openIt, enter, toggle: music.toggle, phase, toggleFlowers, showFlowers, spot, openNote, showNote })
+  keysRef.current = { changeMood, openIt, enter, toggle: music.toggle, phase, toggleFlowers, showFlowers, spot, openNote, showNote }
   useEffect(() => {
     // ordinateur : E ou Entrée pour sortir de la maison, puis pour ouvrir la fleur devant soi ; M pour la musique
     const onKey = (e: KeyboardEvent) => {
       const k = keysRef.current
       if (e.code === 'KeyM') return k.toggle()
       if (e.code === 'KeyF' && k.phase === 'garden') return k.toggleFlowers(!k.showFlowers) // F : Nos fleurs
+      if (e.code === 'KeyT' && !e.repeat && k.phase === 'garden' && !k.showFlowers && !k.showNote) return k.changeMood() // T : l'heure du jour
       if (e.code !== 'KeyE' && e.code !== 'Enter') return
       if (k.showFlowers) return
       if (k.phase === 'door') k.enter()
@@ -251,6 +270,7 @@ function Garden({ onClose }: { onClose: () => void }) {
           stations: FLOWERS.map((f) => ({ id: f.id, bloomed: isBloomed(f) })),
           onNear: setNear,
           onSpot: setSpot,
+          mood: readMood() ?? 'jour',
         })
         garden.current = handle
         if (!handle) return setFailed(true)
@@ -298,6 +318,24 @@ function Garden({ onClose }: { onClose: () => void }) {
       <div className="pointer-events-none absolute inset-x-0 top-0 z-20 flex items-center justify-between px-4 pt-[max(0.75rem,env(safe-area-inset-top))]">
         <span className="font-display rounded-full bg-night/35 px-3 py-1 text-lg italic text-starlight backdrop-blur">Giverny</span>
         <span className="flex items-center gap-2">
+        {phase === 'garden' && (
+          <button
+            type="button"
+            onClick={changeMood}
+            aria-label={`Changer l’heure du jour (${MOODS.find((m) => m.id === mood)?.label})`}
+            title={desktop ? 'T pour changer l’heure du jour' : undefined}
+            className={`pointer-events-auto relative flex h-11 items-center justify-center gap-1.5 rounded-full bg-night/40 text-starlight backdrop-blur ${desktop ? 'px-3.5' : 'w-11'}`}
+          >
+            <IconHour mood={mood} />
+            {desktop && (
+              <>
+                <span className="text-sm">L’heure</span>
+                <kbd className="ml-1 rounded bg-starlight/15 px-1.5 py-0.5 font-sans text-[0.7rem] text-starlight/85">T</kbd>
+              </>
+            )}
+            {!moodKnown && <span aria-hidden className="absolute -right-0.5 -top-0.5 h-2.5 w-2.5 animate-pulse rounded-full bg-gold" />}
+          </button>
+        )}
         {phase === 'garden' && (
           <button
             type="button"
@@ -355,6 +393,22 @@ function Garden({ onClose }: { onClose: () => void }) {
       </div>
 
       <AnimatePresence>
+        {moodLabel && phase === 'garden' && (
+          <motion.p
+            key={moodLabel}
+            role="status"
+            className="font-display pointer-events-none absolute inset-x-6 top-[22%] text-center text-[2rem] italic text-starlight [text-shadow:0_2px_18px_rgb(5_8_24/0.85)] md:text-[2.8rem]"
+            initial={{ opacity: 0, y: 8 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0 }}
+            transition={{ duration: 0.7 }}
+          >
+            {moodLabel}
+          </motion.p>
+        )}
+      </AnimatePresence>
+
+      <AnimatePresence>
         {hint && phase === 'garden' && (
           <motion.p
             className="pointer-events-none absolute inset-x-6 top-1/2 mx-auto max-w-sm -translate-y-1/2 rounded-2xl bg-night/45 px-4 py-3 text-center text-sm leading-relaxed text-starlight backdrop-blur"
@@ -363,7 +417,7 @@ function Garden({ onClose }: { onClose: () => void }) {
             exit={{ opacity: 0 }}
           >
             {desktop
-              ? 'Tu es chez Monet ✦ Sors par la porte pour aller au jardin, ou visite la maison (nos photos sont accrochées dans le salon-atelier, tout au bout à gauche). Souris pour regarder · Z Q S D pour marcher · molette pour zoomer · M musique · F Nos fleurs · des fleurs bleues se cachent dehors'
+              ? 'Tu es chez Monet ✦ Sors par la porte pour aller au jardin, ou visite la maison (nos photos sont accrochées dans le salon-atelier, tout au bout à gauche). Souris pour regarder · Z Q S D pour marcher · molette pour zoomer · T l’heure du jour · M musique · F Nos fleurs · des fleurs bleues se cachent dehors'
               : 'Tu es chez Monet ✦ Sors par la porte pour aller au jardin, ou visite la maison (nos photos sont accrochées dans le salon-atelier, tout au bout à gauche). Joystick pour marcher · glisse pour regarder · pince pour zoomer · des fleurs bleues se cachent dehors'}
           </motion.p>
         )}
@@ -495,6 +549,38 @@ function Joystick({ onChange }: { onChange: (x: number, y: number) => void }) {
         style={{ transform: `translate(calc(-50% + ${knob.x}px), calc(-50% + ${knob.y}px))` }}
       />
     </div>
+  )
+}
+
+/** Soleil, soleil couchant, lune ou brume, selon l'heure choisie */
+function IconHour({ mood }: { mood: MoodId }) {
+  return (
+    <svg viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+      {mood === 'jour' && (
+        <>
+          <circle cx="12" cy="12" r="4" />
+          <path d="M12 3v2M12 19v2M3 12h2M19 12h2M5.6 5.6 7 7M17 17l1.4 1.4M5.6 18.4 7 17M17 7l1.4-1.4" />
+        </>
+      )}
+      {mood === 'soir' && (
+        <>
+          <path d="M7.5 15a4.5 4.5 0 0 1 9 0" />
+          <path d="M3 15h2M19 15h2M12 6v2M5.6 8.6 7 10M18.4 8.6 17 10M4 19h16" />
+        </>
+      )}
+      {mood === 'nuit' && (
+        <>
+          <path d="M19.5 14.5A8 8 0 0 1 9.5 4.5a8 8 0 1 0 10 10z" />
+          <path d="M17 4v3M15.5 5.5h3" />
+        </>
+      )}
+      {mood === 'matin' && (
+        <>
+          <path d="M8 11a4 4 0 0 1 8 0" />
+          <path d="M3 11h2M19 11h2M12 3.5v1.5M4 15h16M7 19h10" />
+        </>
+      )}
+    </svg>
   )
 }
 

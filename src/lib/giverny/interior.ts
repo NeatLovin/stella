@@ -1007,6 +1007,16 @@ export function buildInterior() {
     /** près du petit mot collé à côté de la porte */
     atNote: (x: number, z: number) => Math.abs(x - 0.9) < 1.4 && z > FRONT && z < FRONT + 1.6,
     /** ouverture de la porte d'entrée : 0 fermée, 1 grande ouverte */
+    /** l'heure dehors : couleur de la lumière par les vitres, et pièces éclairées à la lampe la nuit */
+    setLight: (tint: THREE.Vector3, night: number) => {
+      // la nuit, un bleu profond plutôt que noir : on devine la lune
+      M.glass.color.setRGB(Math.min(1, tint.x), Math.min(1, tint.y), Math.min(1, tint.z))
+      M.glass.color.multiplyScalar(1 - 0.6 * night)
+      M.glass.emissive.copy(M.glass.color)
+      lights[0].intensity = 1.55 - 0.45 * night
+      lights[0].color.setRGB(1, 1 - 0.14 * night, 1 - 0.36 * night)
+      lights[1].intensity = 1.4 * (1 - 0.85 * night)
+    },
     setDoor: (t: number) => {
       doorT = t
       for (const { pivot, side } of doorLeaves) pivot.rotation.y = side * doorT * 1.75

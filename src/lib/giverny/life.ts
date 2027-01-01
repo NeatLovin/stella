@@ -15,11 +15,13 @@ export interface LifeOptions {
 
 export interface Life {
   update(t: number, pixelHeight: number): void
+  /** couleur de la lumière, et nuit (0 à 1) : la nuit, papillons, libellules et hirondelles dorment */
+  setLight(tint: THREE.Vector3, night: number): void
   dispose(): void
 }
 
 const FOG_GLSL = /* glsl */ `
-  uniform vec3 uFog; uniform vec2 uFogRange;
+  uniform vec3 uFog; uniform vec2 uFogRange; uniform vec3 uTint; uniform float uVis;
   float fogK(float depth) { return smoothstep(uFogRange.x, uFogRange.y, depth); }
 `
 
@@ -193,6 +195,8 @@ function flyers(kind: FlyerKind, o: LifeOptions, seed: number) {
       uPond: { value: new THREE.Vector4(o.pond.x, o.pond.z, o.pond.rx, o.pond.rz) },
       uFog: { value: o.fog },
       uFogRange: { value: new THREE.Vector2(o.fogNear, o.fogFar) },
+      uTint: { value: new THREE.Vector3(1, 1, 1) },
+      uVis: { value: 1 },
     },
     vertexShader: /* glsl */ `
       uniform float uTime; uniform vec2 uSize; uniform vec2 uFlap; uniform float uPath; uniform vec4 uPond;
@@ -239,9 +243,10 @@ function flyers(kind: FlyerKind, o: LifeOptions, seed: number) {
       void main() {
         vec4 t = texture2D(uTex, vUv);
         if (t.a < 0.08) discard;
-        vec3 col = t.rgb * vColor * vShade;
+        if (uVis < 0.02) discard;
+        vec3 col = t.rgb * vColor * vShade * uTint;
         col = mix(col, uFog, fogK(vDepth));
-        gl_FragColor = vec4(col, t.a);
+        gl_FragColor = vec4(col, t.a * uVis);
         #include <colorspace_fragment>
       }`,
   })
@@ -273,6 +278,8 @@ function ripples(count: number, o: LifeOptions) {
       uPond: { value: new THREE.Vector4(o.pond.x, o.pond.z, o.pond.rx, o.pond.rz) },
       uFog: { value: o.fog },
       uFogRange: { value: new THREE.Vector2(o.fogNear, o.fogFar) },
+      uTint: { value: new THREE.Vector3(1, 1, 1) },
+      uVis: { value: 1 },
     },
     vertexShader: /* glsl */ `
       uniform float uTime; uniform vec4 uPond; attribute vec2 aSeed;
@@ -300,7 +307,7 @@ function ripples(count: number, o: LifeOptions) {
         float ring = smoothstep(0.78, 0.9, d) * (1.0 - smoothstep(0.92, 1.0, d)) + 0.5 * smoothstep(0.5, 0.58, d) * (1.0 - smoothstep(0.6, 0.68, d));
         float a = ring * (1.0 - vLife) * 0.55 * (1.0 - fogK(vDepth));
         if (a < 0.01) discard;
-        gl_FragColor = vec4(vec3(0.93, 0.95, 1.0), a);
+        gl_FragColor = vec4(vec3(0.93, 0.95, 1.0) * uTint, a);
         #include <colorspace_fragment>
       }`,
   })
@@ -351,6 +358,8 @@ function particles(count: number, emitters: Emitter[], opts: { tex: THREE.Textur
       uTwinkle: { value: opts.twinkle ? 1 : 0 },
       uFog: { value: o.fog },
       uFogRange: { value: new THREE.Vector2(o.fogNear, o.fogFar) },
+      uTint: { value: new THREE.Vector3(1, 1, 1) },
+      uVis: { value: 1 },
     },
     vertexShader: /* glsl */ `
       uniform float uTime; uniform float uScale; uniform float uSize; uniform float uFall; uniform float uTwinkle;
@@ -383,9 +392,9 @@ function particles(count: number, emitters: Emitter[], opts: { tex: THREE.Textur
         float c = cos(vRot), s = sin(vRot);
         q = mat2(c, -s, s, c) * q + 0.5;
         vec4 t = texture2D(uTex, q);
-        float a = t.a * vAlpha * (1.0 - fogK(vDepth));
+        float a = t.a * vAlpha * (1.0 - fogK(vDepth)) * uVis;
         if (a < 0.02) discard;
-        gl_FragColor = vec4(mix(t.rgb * vColor, uFog, fogK(vDepth)), a);
+        gl_FragColor = vec4(mix(t.rgb * vColor * uTint, uFog, fogK(vDepth)), a);
         #include <colorspace_fragment>
       }`,
   })
@@ -493,8 +502,18 @@ export function createLife(scene: THREE.Scene, o: LifeOptions): Life {
       ),
     )
   for (const p of parts) scene.add(p.mesh)
+  // ce qui reste la nuit : les ronds dans l'eau (4e) et les pétales (5e)
+  const staysAtNight = (i: number) => i === 3 || i === 4
 
   return {
+    setLight(tint, night) {
+      parts.forEach((p, i) => {
+        ;(p.mat.uniforms.uTint.value as THREE.Vector3).copy(tint)
+        const vis = staysAtNight(i) ? 1 : 1 - night
+        p.mat.uniforms.uVis.value = vis
+        p.mesh.visible = vis > 0.02
+      })
+    },
     update(t, pixelHeight) {
       for (const p of parts) {
         p.mat.uniforms.uTime.value = t
