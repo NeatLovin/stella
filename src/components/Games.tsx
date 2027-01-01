@@ -4,6 +4,7 @@ import { BottomSheet } from './BottomSheet'
 import { DenyLogo } from './DenyLogo'
 import { DenyRun, readBest } from './DenyRun'
 import { JudeShoot, JudeThumb, readJude } from './JudeShoot'
+import { meters, readTowerBest, TowerGame, TowerThumb } from './TowerGame'
 import { STAGES } from '../lib/jude'
 import { useFestive } from '../hooks/useFestive'
 
@@ -20,11 +21,11 @@ function judeStatus() {
 /** Tuile « Jeux » de la page « Nous » et le menu des mini-jeux. */
 export function Games() {
   const [menu, setMenu] = useState(false)
-  const [game, setGame] = useState<'deny' | 'jude' | null>(null)
+  const [game, setGame] = useState<'deny' | 'jude' | 'tour' | null>(null)
   const [version, setVersion] = useState(0) // redessine les vignettes après une partie
   const festive = useFestive() // bonnets de Noël en décembre
 
-  const play = (g: 'deny' | 'jude') => {
+  const play = (g: 'deny' | 'jude' | 'tour') => {
     setMenu(false)
     setGame(g)
   }
@@ -48,11 +49,15 @@ export function Games() {
           <GameRow title="Jude" subtitle={judeStatus()} onClick={() => play('jude')}>
             <JudeThumb key={version} className="h-11 w-11" festive={festive} />
           </GameRow>
+          <GameRow title="La tour" subtitle={readTowerBest() > 0 ? `Record : ${meters(readTowerBest())}` : 'Empile les peluches le plus haut possible'} onClick={() => play('tour')}>
+            <TowerThumb className="h-12 w-12" />
+          </GameRow>
         </div>
       </BottomSheet>
 
       <DenyRun open={game === 'deny'} onClose={close} festive={festive} />
       <JudeShoot open={game === 'jude'} onClose={close} festive={festive} />
+      <TowerGame open={game === 'tour'} onClose={close} festive={festive} />
     </>
   )
 

@@ -18,6 +18,7 @@
     "date-fns": "^4.4.0",
     "fflate": "^0.8.2",
     "motion": "^14.6.0",
+    "planck": "^1.5.1",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "react-router-dom": "^7.18.4",
