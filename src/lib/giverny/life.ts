@@ -371,7 +371,7 @@ function particles(count: number, emitters: Emitter[], opts: { tex: THREE.Textur
         float drop = mod(uTime * uFall * aExtra.w + ph, aExtra.x);
         p.y -= drop - aExtra.x * 0.5;
         // le vent pousse et fait tournoyer
-        p.x += sin(uTime * 0.6 * aExtra.w + ph) * 0.45 + uTime * 0.04 * uFall;
+        p.x += sin(uTime * 0.6 * aExtra.w + ph) * 0.45 + drop * 0.12 * (1.0 - uTwinkle);
         p.z += cos(uTime * 0.5 + ph * 1.7) * 0.35;
         p.y += uTwinkle * sin(uTime * 0.8 + ph) * 0.25;
         vec4 mv = modelViewMatrix * vec4(p, 1.0);

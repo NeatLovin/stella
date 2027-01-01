@@ -128,7 +128,7 @@ export function buildEggs(root: THREE.Group, lam: Lam): Eggs {
     jb.ball(0.043, bear.fur, s * 0.06, 0.045, 0.17, 1, 1.15, 0.7)
     jb.ball(0.024, bear.light, s * 0.06, 0.045, 0.196, 1, 1.1, 0.3)
     jb.cyl(0.028, 0.034, 0.14, bear.fur, s * 0.115, 0.15, 0.035, -0.5, 0, s * 0.5)
-    jb.box(0.02, 0.15, 0.012, bear.denim, s * 0.045, 0.235, 0.0, -1.1)
+    jb.put(new THREE.TorusGeometry(0.1, 0.0095, 8, 32), bear.denim, s * 0.045, 0.14, 0, 0, Math.PI / 2, 0, 0.94, 1.17, 1) // bretelle, devant et derrière
     jb.ball(0.011, bear.button, s * 0.045, 0.245, 0.087)
   }
   jb.bake()
@@ -173,7 +173,8 @@ export function buildEggs(root: THREE.Group, lam: Lam): Eggs {
   dk.cyl(0.21, 0.2, 0.06, cushion, -0.1, 0.48, 0.62)
   dk.cyl(0.025, 0.025, 0.42, steel, -0.1, 0.25, 0.62)
   for (let i = 0; i < 5; i++) dk.box(0.2, 0.025, 0.035, steel, -0.1 + Math.cos(i * 1.257) * 0.1, 0.05, 0.62 + Math.sin(i * 1.257) * 0.1, 0, -i * 1.257)
-  dk.box(0.34, 0.42, 0.05, cushion, -0.16, 0.82, 0.83, 0.1, 0.25)
+  dk.box(0.34, 0.4, 0.05, cushion, -0.046, 0.82, 0.835, 0.1, 0.25)
+  dk.box(0.05, 0.24, 0.02, steel, -0.042, 0.58, 0.845, 0.05, 0.25)
   dk.bake()
   let decor = 0
   const SW = 512
@@ -422,7 +423,7 @@ export function buildEggs(root: THREE.Group, lam: Lam): Eggs {
   ak.box(0.008, 0.008, 0.22, steel, 0, 0, 0.11)
   ak.box(0.02, 0.014, 0.035, black, 0, -0.006, 0.225)
   ak.bake()
-  card(0.3, 0.3, sleeveArt.t, deck, -0.47, 0.16, -0.14, -0.22, 0.15)
+  card(0.3, 0.3, sleeveArt.t, deck, -0.47, 0.15, -0.235, -0.2)
   const flag = card(0.24, 0.16, flagArt.t, deck, 0.47, 0.42, -0.12)
   const pole = kit(deck)
   pole.cyl(0.006, 0.006, 0.5, flat('#d9b35a'), 0.35, 0.25, -0.12)

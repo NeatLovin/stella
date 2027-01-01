@@ -25,7 +25,7 @@ const P_KITCHEN = 9.5
 const PARTS = [P_EPI, P_SALON, P_HALL, P_DINING, P_KITCHEN]
 const DOOR_Z = 30.5 // milieu des passages entre les pièces
 const DOOR_W = 1.5
-const WINDOWS_X = [-14, -11, -8, -5, -2.4, 2.4, 5, 8, 11, 14] // fenêtres du rez-de-chaussée (comme la façade)
+const WINDOWS_X = [-14, -11, -8.07, -5, -2.4, 2.4, 5, 8, 11, 14] // fenêtres du rez-de-chaussée (comme la façade)
 
 type Rect = [number, number, number, number] // x0, z0, x1, z1
 
@@ -373,8 +373,28 @@ export function buildInterior() {
     if (o.map) texs.push(o.map)
     return m
   }
+  /** taille réelle (en mètres) d'un carré de texture : même échelle de motif sur tous les murs et meubles */
+  const scale = new Map<THREE.Material, number>()
+  const grain = new Set<THREE.Material>() // bois : les veines suivent la longueur
+  /** coordonnées de texture prises dans la maison : le motif continue d'un panneau à l'autre sans s'étirer */
+  const realUV = (g: THREE.BufferGeometry, m: THREE.Material, x: number, y: number, z: number, size?: [number, number, number]) => {
+    const k = scale.get(m)
+    if (!k) return
+    const p = g.getAttribute('position')
+    const n = g.getAttribute('normal')
+    const uv = g.getAttribute('uv')
+    for (let i = 0; i < p.count; i++) {
+      const q = [p.getX(i) + x, p.getY(i) + y, p.getZ(i) + z]
+      const nx = Math.abs(n.getX(i))
+      const ny = Math.abs(n.getY(i))
+      let [a, b] = nx > 0.7 ? [2, 1] : ny > 0.7 ? [0, 2] : [0, 1]
+      if (size && grain.has(m) && size[b] > size[a]) [a, b] = [b, a]
+      uv.setXY(i, q[a] / k, q[b] / k)
+    }
+  }
   const box = (w: number, h: number, d: number, x: number, y: number, z: number, m: THREE.Material, block = false) => {
     const g = new THREE.BoxGeometry(w, h, d)
+    realUV(g, m, x, y, z, [w, h, d])
     geos.push(g)
     const mesh = new THREE.Mesh(g, m)
     mesh.position.set(x, y, z)
@@ -396,6 +416,7 @@ export function buildInterior() {
     if (facing === '-z') g.rotateY(Math.PI)
     if (facing === '+x') g.rotateY(Math.PI / 2)
     if (facing === '-x') g.rotateY(-Math.PI / 2)
+    realUV(g, m, x, y, z)
     geos.push(g)
     const mesh = new THREE.Mesh(g, m)
     mesh.position.set(x, y, z)
@@ -441,8 +462,8 @@ export function buildInterior() {
     blueTrim: lam({ color: '#3f78a8' }),
     epicerie: lam({ map: paintTexture('#c9dbe6', ['#b8cedc', '#d8e6ee', '#aac2d2'], { repeat: [2, 1] }) }),
     lightBlueWood: lam({ color: '#8fb4d0' }),
-    lace: lam({ color: '#fbf8f2', transparent: true, opacity: 0.78, side: THREE.DoubleSide }),
-    yellowCurtain: lam({ map: paintTexture('#f4d04a', ['#efc030', '#f8de6e'], { len: 40 }), side: THREE.DoubleSide }),
+    lace: lam({ color: '#fbf8f2', transparent: true, opacity: 0.93, side: THREE.DoubleSide }),
+    yellowCurtain: lam({ map: paintTexture('#f0b938', ['#e6a92a', '#f6c850'], { len: 20 }), side: THREE.DoubleSide }),
     blueCurtain: lam({ map: paintTexture('#7aa2c4', ['#6a94b8', '#8ab2d2'], { len: 40 }), side: THREE.DoubleSide }),
     glassJar: lam({ color: '#dfe8ec', transparent: true, opacity: 0.85 }),
     tin: lam({ color: '#2f5fa8' }),
@@ -505,12 +526,19 @@ export function buildInterior() {
     plateBlue: lam({ color: '#3f6fc0' }),
   }
 
+  for (const [m, k] of [[M.ceiling, 3], [M.wood, 1.5], [M.tomette, 1.8], [M.checker, 1.3], [M.atelierWall, 2.4], [M.panelling, 1.4], [M.blue, 2.2], [M.epicerie, 2.2], [M.hall, 2.4], [M.yellow, 2.2], [M.yellowDeep, 1.8], [M.tiles, 1.1], [M.yellowCurtain, 1.4], [M.blueCurtain, 1.4], [M.floral, 1.2], [M.rug, 1.3], [M.wicker, 0.8]] as [THREE.MeshLambertMaterial, number][]) {
+    scale.set(m, k)
+    m.map?.repeat.set(1, 1)
+  }
+  grain.add(M.wood)
+
   // ---------- sols et plafond ----------
   const floor = (x0: number, x1: number, m: THREE.Material) => {
     const g = new THREE.PlaneGeometry(x1 - x0, BACK - FRONT)
     g.rotateX(-Math.PI / 2)
     geos.push(g)
     const mesh = new THREE.Mesh(g, m)
+    realUV(g, m, (x0 + x1) / 2, 0, (FRONT + BACK) / 2)
     mesh.position.set((x0 + x1) / 2, 0, (FRONT + BACK) / 2)
     scene.add(mesh)
   }
@@ -525,6 +553,7 @@ export function buildInterior() {
     g.rotateX(Math.PI / 2)
     geos.push(g)
     const mesh = new THREE.Mesh(g, M.ceiling)
+    realUV(g, M.ceiling, 0, CEIL, (FRONT + BACK) / 2)
     mesh.position.set(0, CEIL, (FRONT + BACK) / 2)
     scene.add(mesh)
   }
@@ -559,14 +588,23 @@ export function buildInterior() {
     if (x < r.x1) panel(r.x1 - x, CEIL, (x + r.x1) / 2, CEIL / 2, FRONT, r.wall, '+z')
     // soubassement (lambris, bande bleue, jaune plus soutenu)
     if (r.dado) {
-      panel(w, 1, cx, 0.5, BACK - 0.01, r.dado, '-z')
-      for (const [a, b] of [[r.x0, r.x1]]) {
-        let xx = a
-        for (const [o0, o1] of openings) {
-          if (o0 > xx) panel(o0 - xx, 0.9, (xx + o0) / 2, 0.45, FRONT + 0.01, r.dado, '+z')
-          xx = o1
+      // tout le tour de la pièce, à la même hauteur, avec sa cimaise
+      panel(w, 0.88, cx, 0.44, BACK - 0.01, r.dado, '-z')
+      panel(w, 0.88, cx, 0.44, FRONT + 0.01, r.dado, '+z')
+      const rail = r.dado === M.panelling ? M.darkWood : r.dado === M.yellowDeep ? M.yellowWood : M.blueTrim
+      box(w, 0.04, 0.03, cx, 0.89, BACK - 0.02, rail)
+      const gaps = openings.slice()
+      let xx = r.x0
+      for (const [o0, o1] of [...gaps, [r.x1, r.x1]]) {
+        if (o0 > xx) box(o0 - xx, 0.04, 0.03, (xx + o0) / 2, 0.89, FRONT + 0.02, rail)
+        xx = o1
+      }
+      for (const [x, f, s] of [[r.x0, '+x', 1], [r.x1, '-x', -1]] as const) {
+        const whole = x === LEFT || x === RIGHT
+        for (const [z0, z1] of whole ? [[FRONT, BACK]] : [[FRONT, DOOR_Z - DOOR_W / 2], [DOOR_Z + DOOR_W / 2, BACK]]) {
+          panel(z1 - z0, 0.88, x + s * 0.014, 0.44, (z0 + z1) / 2, r.dado, f)
+          box(0.03, 0.04, z1 - z0, x + s * 0.02, 0.89, (z0 + z1) / 2, rail)
         }
-        if (xx < b) panel(b - xx, 0.9, (xx + b) / 2, 0.45, FRONT + 0.01, r.dado, '+z')
       }
     }
   }
@@ -602,7 +640,8 @@ export function buildInterior() {
     box(1.72, 0.1, 0.08, 0, 2.62, FRONT + 0.04, M.blueTrim)
     for (const dx of [-0.86, 0.86]) box(0.1, 2.6, 0.08, dx, 1.3, FRONT + 0.04, M.blueTrim)
     // le petit mot collé dessus : sur le mur à côté de la porte (la porte, elle, reste ouverte)
-    panel(0.42, 0.3, 1.25, 1.6, FRONT + 0.02, M.cloth, '+z').rotation.z = -0.05
+    panel(0.34, 0.25, 1.12, 1.6, FRONT + 0.02, M.cloth, '+z').rotation.z = -0.05
+    for (let i = 0; i < 5; i++) box(i === 4 ? 0.1 : 0.24, 0.007, 0.002, 1.12 + (i === 4 ? 0.06 : 0), 1.675 - i * 0.035, FRONT + 0.022, M.plateBlue).rotation.z = -0.05
   }
 
   // ---------- les tableaux ----------
@@ -630,11 +669,23 @@ export function buildInterior() {
   // rideaux de chaque fenêtre (dentelle blanche, jaunes dans la salle à manger, bleus dans le salon bleu)
   for (const wx of WINDOWS_X) {
     const m = wx > P_DINING && wx < P_KITCHEN ? M.yellowCurtain : wx > P_SALON && wx < P_HALL ? M.blueCurtain : M.lace
-    for (const side of [-1, 1]) {
-      const c = panel(0.42, 2.5, wx + side * 0.72, 1.85, FRONT + 0.12, m, '+z')
-      c.rotation.y = side * 0.15
+    // jamais à travers une cloison : la fenêtre de l'épicerie touche le mur, elle n'a qu'un rideau
+    const fits = (x: number) => x > LEFT && x < RIGHT && !PARTS.some((p) => (p - wx) * (p - x) <= 0)
+    const sides = [-1, 1].filter((s) => fits(wx + s * 1.08))
+    for (const side of sides) {
+      // tissu plissé
+      const g = new THREE.PlaneGeometry(0.42, 2.48, 28, 1)
+      const p = g.getAttribute('position')
+      for (let i = 0; i < p.count; i++) p.setZ(i, Math.sin((p.getX(i) / 0.42) * Math.PI * 9) * 0.028)
+      g.computeVertexNormals()
+      geos.push(g)
+      const c = new THREE.Mesh(g, m)
+      c.position.set(wx + side * 0.86, 1.86, FRONT + 0.14)
+      scene.add(c)
     }
-    box(1.9, 0.04, 0.04, wx, 3.12, FRONT + 0.14, M.brass)
+    const a = sides.includes(-1) ? -1.12 : -0.56
+    const b = sides.includes(1) ? 1.12 : 0.56
+    box(b - a, 0.035, 0.035, wx + (a + b) / 2, 3.12, FRONT + 0.14, M.brass)
   }
 
   // ================= Salon-atelier : une soixantaine de tableaux, du sol presque au plafond =================
@@ -642,9 +693,9 @@ export function buildInterior() {
     let k = 0
     // mur du fond : quatre rangées serrées
     const rows: [number, number, number][] = [
-      [0.8, 0.62, 2.95],
-      [1.05, 0.8, 2.15],
-      [0.9, 0.7, 1.35],
+      [0.8, 0.5, 2.84],
+      [1.05, 0.6, 2.12],
+      [0.9, 0.52, 1.36],
     ]
     for (const [w, h, y] of rows) {
       const n = Math.floor((P_EPI - LEFT - 0.3) / (w + 0.22))
@@ -653,7 +704,11 @@ export function buildInterior() {
     // mur de gauche (pignon) : trois rangées, sauf derrière le bureau
     for (const [w, h, y] of rows) {
       const n = Math.floor((BACK - FRONT - 0.6) / (w + 0.22))
-      for (let i = 0; i < n; i++) painting(w, h * (0.9 + (i % 2) * 0.15), LEFT + 0.03, y, FRONT + 0.5 + w / 2 + i * (w + 0.22), '+x', k++)
+      for (let i = 0; i < n; i++) {
+        const z = FRONT + 0.5 + w / 2 + i * (w + 0.22)
+        if (y < 1.5 && z - w / 2 < 29.15) continue
+        painting(w, h * (0.9 + (i % 2) * 0.1), LEFT + 0.03, y, z, '+x', k++)
+      }
     }
     // mur de droite (vers l'épicerie), de part et d'autre du passage
     for (const zz of [27.6, 28.75, 32.3, 33.5]) {
@@ -661,30 +716,31 @@ export function buildInterior() {
       painting(0.95, 0.72, P_EPI - 0.03, 1.7, zz, '-x', k++)
     }
     // entre les fenêtres de la façade
-    painting(0.8, 1.1, -12.5, 2.0, FRONT + 0.03, '+z', k++)
+    painting(0.62, 0.9, -12.5, 2.0, FRONT + 0.03, '+z', k++)
     // canapé capitonné fleuri, coussins
     box(2.6, 0.42, 0.9, -12.7, 0.24, BACK - 0.62, M.floral, true)
     box(2.6, 0.62, 0.2, -12.7, 0.75, BACK - 0.16, M.floral)
-    for (const dx of [-1.35, 1.35]) box(0.22, 0.62, 0.9, -12.7 + dx, 0.31, BACK - 0.62, M.floral)
-    for (const dx of [-0.8, 0, 0.8]) box(0.5, 0.36, 0.14, -12.7 + dx, 0.68, BACK - 0.36, dx ? M.blueCurtain : M.yellowCurtain)
+    for (const dx of [-1.35, 1.35]) box(0.22, 0.62, 0.96, -12.7 + dx, 0.31, BACK - 0.62, M.floral)
+    for (const dx of [-0.8, 0, 0.8]) box(0.5, 0.36, 0.14, -12.7 + dx, 0.635, BACK - 0.37, dx ? M.blueCurtain : M.yellowCurtain).rotation.x = 0.16
     // grand tapis, table basse ronde avec livres et vase de fleurs
     box(3.6, 0.02, 2.6, -12.7, 0.011, 31.2, M.rug)
     cyl(0.5, 0.5, 0.05, -12.7, 0.55, 31.2, M.darkWood)
-    cyl(0.07, 0.07, 0.53, -12.7, 0.27, 31.2, M.darkWood, 8)
+    cyl(0.06, 0.08, 0.51, -12.7, 0.28, 31.2, M.darkWood, 12)
+    cyl(0.1, 0.3, 0.05, -12.7, 0.046, 31.2, M.darkWood, 20)
     solid.push([-13.45, 30.45, -11.95, 31.95])
     box(0.3, 0.06, 0.22, -12.85, 0.61, 31.1, M.red)
     box(0.28, 0.05, 0.2, -12.85, 0.66, 31.12, M.plateBlue)
     cyl(0.07, 0.05, 0.22, -12.5, 0.69, 31.3, M.porcelain, 10)
-    for (let i = 0; i < 6; i++) cyl(0.05, 0.05, 0.05, -12.5 + (i % 3 - 1) * 0.06, 0.84 + (i > 2 ? 0.04 : 0), 31.3 + (i % 2 - 0.5) * 0.06, [M.red, M.yellowPlate, M.porcelain][i % 3], 6)
-    // fauteuils en osier blanc autour de la table
+    // fauteuils en osier blanc autour de la table (dossier visible des deux côtés)
+    const osier = lam({ map: M.wicker.map, side: THREE.DoubleSide })
     for (const [dx, dz, ry] of [[-1.15, 0, Math.PI / 2], [1.15, 0, -Math.PI / 2], [-0.6, -1.05, 0.4], [0.6, -1.05, -0.4]]) {
       const cx = -12.7 + dx
       const cz = 31.2 + dz
       const g = new THREE.Group()
-      const seat = new THREE.Mesh(new THREE.CylinderGeometry(0.3, 0.26, 0.42, 12), M.wicker)
+      const seat = new THREE.Mesh(new THREE.CylinderGeometry(0.31, 0.27, 0.42, 18), osier)
       seat.position.y = 0.21
-      const back = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.32, 0.55, 12, 1, true, -Math.PI * 0.6, Math.PI * 1.2), M.wicker)
-      back.position.set(0, 0.68, 0)
+      const back = new THREE.Mesh(new THREE.CylinderGeometry(0.34, 0.31, 0.5, 20, 1, true, -Math.PI * 0.55, Math.PI * 1.1), osier)
+      back.position.set(0, 0.66, 0)
       geos.push(seat.geometry, back.geometry)
       g.add(seat, back)
       g.position.set(cx, 0, cz)
@@ -693,31 +749,45 @@ export function buildInterior() {
       dynamic.add(g)
       solid.push([cx - 0.35, cz - 0.35, cx + 0.35, cz + 0.35])
     }
-    // le bureau (secrétaire) avec sa lampe, ses papiers, son fauteuil de cuir
-    box(1.5, 0.76, 0.75, -14.95, 0.38, 28.3, M.darkWood, true)
-    box(1.5, 0.9, 0.3, -15.55, 1.2, 28.3, M.darkWood)
-    box(0.4, 0.01, 0.3, -14.7, 0.77, 28.1, M.cloth)
-    box(0.3, 0.01, 0.22, -14.9, 0.775, 28.5, M.cloth)
-    cyl(0.07, 0.09, 0.32, -14.7, 0.92, 28.75, M.brass, 10)
-    cyl(0.18, 0.12, 0.2, -14.7, 1.15, 28.75, lam({ color: '#f3e2b8', emissive: new THREE.Color('#ffe8b0'), emissiveIntensity: 0.4 }), 14)
-    box(0.55, 0.45, 0.55, -14.2, 0.24, 28.3, M.leather)
-    box(0.12, 0.5, 0.55, -13.95, 0.7, 28.3, M.leather)
+    // le bureau (secrétaire) contre le mur, sa lampe, ses papiers, et le fauteuil de cuir tourné vers lui
+    box(0.72, 0.05, 1.5, -15.5, 0.75, 28.3, M.darkWood)
+    for (const dz of [-0.53, 0.53]) box(0.66, 0.73, 0.4, -15.5, 0.365, 28.3 + dz, M.darkWood)
+    box(0.04, 0.5, 0.7, -15.8, 0.5, 28.3, M.darkWood)
+    solid.push([-16, 27.3, -14.85, 29.3])
+    box(0.22, 0.34, 1.5, -15.76, 0.945, 28.3, M.darkWood)
+    for (const dz of [-0.5, 0, 0.5]) {
+      box(0.012, 0.2, 0.42, -15.645, 0.945, 28.3 + dz, M.leather)
+      box(0.02, 0.02, 0.05, -15.635, 0.945, 28.3 + dz, M.brass)
+    }
+    box(0.3, 0.006, 0.22, -15.36, 0.779, 28.3, M.cloth).rotation.y = 0.12
+    box(0.26, 0.006, 0.2, -15.4, 0.779, 27.95, M.cloth).rotation.y = -0.25
+    cyl(0.05, 0.085, 0.24, -15.42, 0.895, 28.82, M.brass, 14)
+    cyl(0.1, 0.18, 0.19, -15.42, 1.1, 28.82, lam({ color: '#f3e2b8', emissive: new THREE.Color('#ffe8b0'), emissiveIntensity: 0.4 }), 18)
+    box(0.56, 0.16, 0.6, -14.62, 0.42, 28.3, M.leather)
+    box(0.13, 0.56, 0.6, -14.38, 0.66, 28.3, M.leather).rotation.z = -0.08
+    for (const dz of [-0.29, 0.29]) box(0.5, 0.06, 0.07, -14.64, 0.64, 28.3 + dz, M.leather)
+    for (const dx of [-0.23, 0.22]) for (const dz of [-0.25, 0.25]) box(0.05, 0.34, 0.05, -14.62 + dx, 0.17, 28.3 + dz, M.darkWood)
+    for (const dz of [-0.29, 0.29]) box(0.05, 0.14, 0.05, -14.84, 0.56, 28.3 + dz, M.darkWood)
+    solid.push([-14.95, 27.85, -14.2, 28.75])
     // grand coffre et chevalet portant un tableau en cours
     box(1.5, 0.55, 0.5, -10.4, 0.28, BACK - 0.3, M.darkWood, true)
-    for (const dx of [-0.3, 0.3]) box(0.05, 1.8, 0.05, -10.6 + dx, 0.9, 28.4, M.wood).rotation.z = dx * 0.25
-    box(0.05, 1.9, 0.05, -10.6, 0.95, 28.6, M.wood).rotation.x = -0.25
-    painting(0.75, 0.55, -10.6, 1.25, 28.36, '+z', k++, M.wood)
-    solid.push([-11.0, 28.1, -10.2, 28.9])
+    // chevalet : deux montants et une béquille derrière la toile, posée sur sa tablette
+    for (const s of [-1, 1]) box(0.045, 1.75, 0.045, -10.6 + s * 0.24, 0.87, 28.3, M.wood).rotation.z = s * 0.13
+    box(0.045, 1.75, 0.045, -10.6, 0.85, 28.06, M.wood).rotation.x = 0.26
+    box(0.5, 0.045, 0.04, -10.6, 1.62, 28.3, M.wood)
+    painting(0.75, 0.55, -10.6, 1.25, 28.37, '+z', k++, M.wood)
+    box(0.86, 0.04, 0.12, -10.6, 0.87, 28.38, M.wood)
+    solid.push([-11.1, 27.75, -10.1, 28.65])
   }
 
   // ================= Épicerie : étagères accrochées aux murs, bocaux, boîtes, bouteilles, œufs =================
   {
     const cx = (P_EPI + P_SALON) / 2
-    for (const [y, d] of [[0.9, 0.35], [1.4, 0.3], [1.9, 0.28], [2.4, 0.25]]) {
+    for (const [y, d] of [[1.3, 0.3], [1.72, 0.28], [2.14, 0.26], [2.56, 0.25]]) {
       box(P_SALON - P_EPI - 0.2, 0.04, d, cx, y, BACK - d / 2 - 0.02, M.lightBlueWood)
       for (let i = 0; i < 9; i++) {
         const x = P_EPI + 0.25 + i * 0.2
-        const kind = (i + Math.round(y * 10)) % 4
+        const kind = (i + Math.round(y * 5)) % 4
         if (kind === 0) cyl(0.07, 0.07, 0.2, x, y + 0.12, BACK - 0.16, M.glassJar, 10)
         else if (kind === 1) cyl(0.06, 0.06, 0.16, x, y + 0.1, BACK - 0.16, M.tin, 10)
         else if (kind === 2) {
@@ -748,26 +818,43 @@ export function buildInterior() {
   {
     const cx = (P_SALON + P_HALL) / 2
     // bibliothèque bleue garnie de livres
-    box(2.2, 2.2, 0.38, cx, 1.1, BACK - 0.21, M.blueTrim, true)
-    for (let r = 0; r < 4; r++)
-      for (let b = 0; b < 12; b++) {
-        const bm = [M.red, M.green, M.yellowWood, M.darkWood, M.leather, M.plateBlue][(r * 5 + b * 3) % 6]
-        box(0.13, 0.32 + ((b * 7) % 3) * 0.04, 0.22, cx - 0.95 + b * 0.17, 0.3 + r * 0.52, BACK - 0.36, bm)
+    box(2.2, 2.2, 0.03, cx, 1.1, BACK - 0.03, M.blueTrim)
+    for (const s of [-1, 1]) box(0.05, 2.2, 0.36, cx + s * 1.075, 1.1, BACK - 0.2, M.blueTrim)
+    for (let r = 0; r < 5; r++) box(2.1, 0.04, 0.36, cx, [0.08, 0.6, 1.12, 1.64, 2.18][r], BACK - 0.2, M.blueTrim)
+    box(2.1, 0.06, 0.32, cx, 0.03, BACK - 0.2, M.blueTrim)
+    solid.push([cx - 1.35, BACK - 0.65, cx + 1.35, BACK])
+    for (let r = 0; r < 4; r++) {
+      const base = [0.1, 0.62, 1.14, 1.66][r]
+      let x = cx - 1.03
+      for (let b = 0; x < cx + 0.96; b++) {
+        const w = 0.045 + ((b * 5 + r * 3) % 4) * 0.014
+        const h = 0.3 + ((b * 7 + r) % 4) * 0.035
+        if ((b + r * 4) % 13 === 12) {
+          x += 0.14 // un petit vide, comme quand un livre est sorti
+          continue
+        }
+        box(w - 0.004, h, 0.22, x + w / 2, base + h / 2, BACK - 0.2, [M.red, M.green, M.yellowWood, M.darkWood, M.leather, M.brass, M.cloth][(r * 5 + b * 3) % 7])
+        x += w
       }
+    }
     // méridienne (lit de repos) et coussins, fauteuil, guéridon avec lampe et livre ouvert
     box(1.9, 0.38, 0.75, P_SALON + 1.2, 0.22, 29.0, M.lightBlueWood, true)
     box(1.9, 0.08, 0.72, P_SALON + 1.2, 0.44, 29.0, M.floral)
     box(0.2, 0.75, 0.75, P_SALON + 0.3, 0.5, 29.0, M.lightBlueWood)
-    box(0.45, 0.25, 0.14, P_SALON + 0.6, 0.62, 29.0, M.yellowCurtain)
-    box(0.85, 0.45, 0.8, P_HALL - 0.8, 0.25, 32.6, M.blueCurtain, true)
-    box(0.85, 0.55, 0.16, P_HALL - 0.8, 0.72, 33.0, M.blueCurtain)
-    for (const dx of [-0.42, 0.42]) box(0.12, 0.6, 0.8, P_HALL - 0.8 + dx, 0.38, 32.6, M.blueCurtain)
+    box(0.14, 0.3, 0.46, P_SALON + 0.5, 0.62, 29.0, M.yellowCurtain).rotation.z = 0.2
+    box(0.85, 0.45, 0.8, P_HALL - 0.8, 0.25, 32.6, M.floral, true)
+    box(0.85, 0.55, 0.16, P_HALL - 0.8, 0.72, 33.0, M.floral)
+    for (const dx of [-0.42, 0.42]) box(0.12, 0.6, 0.84, P_HALL - 0.8 + dx, 0.38, 32.6, M.floral)
     cyl(0.32, 0.32, 0.04, cx, 0.62, 31.4, M.lightBlueWood)
-    cyl(0.05, 0.05, 0.6, cx, 0.3, 31.4, M.lightBlueWood, 8)
+    cyl(0.035, 0.05, 0.58, cx, 0.33, 31.4, M.lightBlueWood, 10)
     solid.push([cx - 0.5, 30.9, cx + 0.5, 31.9])
-    box(0.3, 0.02, 0.22, cx - 0.05, 0.65, 31.4, M.cloth)
+    cyl(0.07, 0.2, 0.04, cx, 0.045, 31.4, M.lightBlueWood, 18)
+    box(0.22, 0.02, 0.15, cx - 0.12, 0.65, 31.31, M.cloth).rotation.y = 0.3
     cyl(0.04, 0.06, 0.28, cx + 0.15, 0.78, 31.3, M.porcelain, 8)
-    cyl(0.14, 0.08, 0.16, cx + 0.15, 0.98, 31.3, lam({ color: '#f6e6c0', emissive: new THREE.Color('#ffe9b8'), emissiveIntensity: 0.4 }), 12)
+    cyl(0.08, 0.15, 0.16, cx + 0.15, 0.98, 31.3, lam({ color: '#f6e6c0', emissive: new THREE.Color('#ffe9b8'), emissiveIntensity: 0.4 }), 12)
+    // pieds tournés de la méridienne et du fauteuil
+    for (const [x, z, w, d] of [[P_SALON + 1.2, 29.0, 0.86, 0.3], [P_HALL - 0.8, 32.6, 0.36, 0.33]])
+      for (const sx of [-1, 1]) for (const sz of [-1, 1]) cyl(0.03, 0.02, 0.06, x + sx * w, 0.03, z + sz * d, M.darkWood, 8)
     // estampes japonaises sur les murs bleus
     let k = 0
     for (const zz of [27.5, 28.5, 32.4, 33.4]) {
@@ -778,7 +865,7 @@ export function buildInterior() {
       box(0.04, 0.84, 0.62, P_HALL - 0.02, 2.0, zz, M.frameDark)
       print(0.52, 0.74, P_HALL - 0.045, 2.0, zz, '-x', k++)
     }
-    for (const x of [cx - 1.6, cx + 1.6]) {
+    for (const x of [cx - 1.5, cx + 1.5]) {
       box(0.58, 0.8, 0.04, x, 1.9, BACK - 0.02, M.frameDark)
       print(0.48, 0.7, x, 1.9, BACK - 0.045, '-z', k++)
     }
@@ -789,15 +876,31 @@ export function buildInterior() {
     for (let st = 0; st < 12; st++) box(0.28, 0.2 * (st + 1), 0.95, -0.4 + st * 0.28, 0.1 * (st + 1), BACK - 0.5, M.wood)
     solid.push([-0.8, BACK - 1.25, 3.4, BACK])
     for (let st = 0; st < 12; st++) box(0.03, 0.9, 0.03, -0.4 + st * 0.28, 0.65 + st * 0.2, BACK - 0.98, M.darkWood)
-    box(4.1, 0.05, 0.06, 1.14, 2.2, BACK - 0.98, M.darkWood).rotation.z = Math.atan2(0.2, 0.28)
+    box(3.72, 0.05, 0.06, 1.1, 2.17, BACK - 0.98, M.darkWood).rotation.z = Math.atan2(0.2, 0.28)
+    box(P_DINING - 2.82, 2.4, 0.95, (P_DINING + 2.82) / 2, 1.2, BACK - 0.5, M.wood)
+    // l'escalier monte dans une trémie sombre, pas contre le plafond
+    box(2.9, 0.012, 1.0, 2.13, CEIL - 0.008, BACK - 0.52, lam({ color: '#33261d' }))
+    box(2.98, 0.06, 0.05, 2.1, CEIL - 0.03, BACK - 1.04, M.white)
+    box(0.05, 0.06, 1.06, 0.66, CEIL - 0.03, BACK - 0.53, M.white)
     box(0.08, 1.15, 0.08, -0.5, 0.58, BACK - 0.98, M.darkWood) // pilastre de départ
     // tapis de l'entrée, porte-manteau avec chapeau de paille et ombrelle
     box(1.4, 0.015, 2.4, 0, 0.008, 28.6, M.rug)
-    cyl(0.03, 0.03, 1.9, -3.0, 0.95, 27.2, M.darkWood, 8)
-    cyl(0.2, 0.2, 0.03, -3.0, 0.02, 27.2, M.darkWood, 10)
-    cyl(0.22, 0.24, 0.05, -3.0, 1.7, 27.2, M.wicker, 14)
-    cyl(0.1, 0.12, 0.1, -3.0, 1.78, 27.2, M.wicker, 12)
-    box(0.04, 0.9, 0.04, -2.82, 0.6, 27.25, M.cloth).rotation.z = 0.2
+    // porte-manteau sur trois pieds, quatre patères, chapeau de paille et ombrelle
+    cyl(0.025, 0.03, 1.8, -3.0, 0.9, 27.25, M.darkWood, 10)
+    for (let i = 0; i < 3; i++) {
+      const a = i * 2.094
+      const leg = box(0.28, 0.035, 0.04, -3.0 + Math.cos(a) * 0.13, 0.02, 27.25 + Math.sin(a) * 0.13, M.darkWood)
+      leg.rotation.set(0, -a, 0)
+    }
+    for (let i = 0; i < 4; i++) {
+      const a = i * 1.571
+      const arm = box(0.17, 0.022, 0.022, -3.0 + Math.cos(a) * 0.085, 1.66, 27.25 + Math.sin(a) * 0.085, M.darkWood)
+      arm.rotation.y = -a
+      const knob = cyl(0.02, 0.02, 0.06, -3.0 + Math.cos(a) * 0.17, 1.68, 27.25 + Math.sin(a) * 0.17, M.darkWood, 8)
+      knob.rotation.y = a
+    }
+    cyl(0.22, 0.24, 0.025, -3.0, 1.83, 27.25, M.wicker, 20)
+    cyl(0.1, 0.125, 0.11, -3.0, 1.895, 27.25, M.wicker, 16)
     solid.push([-3.3, 26.9, -2.7, 27.5])
     // estampes sur les deux murs, sur deux rangées
     let k = 10
@@ -827,7 +930,7 @@ export function buildInterior() {
       cyl(0.025, 0.02, 0.1, x + (i % 2 ? -0.17 : 0.17), 0.84, z - 0.12, M.glassJar, 8)
     }
     for (const dz of [-0.4, 0.4]) cyl(0.08, 0.06, 0.18, cx, 0.88, cz + dz, M.porcelain, 10)
-    for (let i = 0; i < 7; i++) cyl(0.05, 0.05, 0.05, cx + (i % 3 - 1) * 0.06, 1.0, cz - 0.4 + (i % 2 - 0.5) * 0.06, [M.red, M.yellowPlate, M.cloth][i % 3], 6)
+    solid.push([cx - 1.3, cz - 1.6, cx + 1.3, cz + 1.6])
     // chaises jaunes
     for (let i = 0; i < 4; i++)
       for (const side of [-1, 1]) {
@@ -841,15 +944,29 @@ export function buildInterior() {
     // deux grands buffets-vaisseliers jaunes, garnis de faïence bleue
     for (const bx of [cx - 1.45, cx + 1.45]) {
       box(1.5, 0.95, 0.52, bx, 0.48, BACK - 0.3, M.yellowDeep, true)
-      box(1.4, 1.4, 0.32, bx, 1.65, BACK - 0.2, M.yellowWood)
+      box(1.54, 0.03, 0.56, bx, 0.965, BACK - 0.3, M.yellowWood)
+      for (const s of [-1, 1]) {
+        box(0.66, 0.74, 0.015, bx + s * 0.36, 0.5, BACK - 0.565, M.yellowWood) // portes du bas
+        box(0.02, 0.05, 0.02, bx + s * 0.07, 0.55, BACK - 0.58, M.brass)
+        box(0.05, 1.42, 0.3, bx + s * 0.69, 1.69, BACK - 0.19, M.yellowWood)
+      }
+      box(1.4, 1.42, 0.03, bx, 1.69, BACK - 0.04, M.yellowDeep)
+      box(1.5, 0.05, 0.36, bx, 2.42, BACK - 0.2, M.yellowWood)
       for (let r = 0; r < 3; r++) {
-        box(1.32, 0.03, 0.26, bx, 1.05 + r * 0.45, BACK - 0.22, M.yellowDeep)
+        const y = [0.98, 1.43, 1.88][r]
+        if (r) box(1.34, 0.03, 0.28, bx, y - 0.015, BACK - 0.18, M.yellowWood)
         for (let pl = 0; pl < 4; pl++) {
-          const plate = cyl(0.14, 0.14, 0.02, bx - 0.45 + pl * 0.3, 1.22 + r * 0.45, BACK - 0.33, (pl + r) % 2 ? M.plateBlue : M.porcelain, 16)
-          plate.rotation.x = Math.PI / 2 - 0.15
+          const x = bx - 0.48 + pl * 0.32
+          const plate = cyl(0.145, 0.145, 0.014, x, y + 0.145, BACK - 0.1, (pl + r) % 2 ? M.plateBlue : M.porcelain, 22)
+          const heart = cyl(0.09, 0.09, 0.016, x, y + 0.145, BACK - 0.101, (pl + r) % 2 ? M.porcelain : M.plateBlue, 20)
+          plate.rotation.x = heart.rotation.x = Math.PI / 2 + 0.14
+          if (r) cyl(0.035, 0.026, 0.06, x + 0.13, y + 0.03, BACK - 0.25, pl % 2 ? M.porcelain : M.plateBlue, 12)
         }
       }
-      cyl(0.12, 0.1, 0.3, bx, 1.12, BACK - 0.45, M.porcelain, 12) // soupière
+      // soupière et son couvercle
+      cyl(0.13, 0.08, 0.13, bx, 1.045, BACK - 0.43, M.porcelain, 18)
+      cyl(0.05, 0.135, 0.05, bx, 1.135, BACK - 0.43, M.plateBlue, 18)
+      cyl(0.015, 0.015, 0.03, bx, 1.175, BACK - 0.43, M.porcelain, 8)
     }
     // les deux lustres
     for (const dz of [-0.8, 0.8]) {
@@ -892,42 +1009,73 @@ export function buildInterior() {
     box(3.4, 0.9, 0.7, cx, 2.75, BACK - 0.35, M.iron)
     box(3.5, 0.06, 0.75, cx, 2.28, BACK - 0.35, M.brass)
     // casseroles, poêles et chaudrons de cuivre accrochés sur deux rangées
-    for (const [y, n] of [[1.85, 12], [1.35, 10]] as const) {
-      box(n * 0.36 + 0.2, 0.03, 0.03, cx, y + 0.22, BACK - 0.05, M.brass)
+    {
+      const y = 1.85
+      const n = 12
+      box(n * 0.36 + 0.1, 0.03, 0.03, cx, y + 0.24, BACK - 0.05, M.brass)
       for (let i = 0; i < n; i++) {
-        const r = 0.1 + (i % 4) * 0.035
+        const r = 0.1 + (i % 4) * 0.022
         const x = cx - (n * 0.36) / 2 + 0.18 + i * 0.36
-        if (Math.abs(x - cx) < 1.75 && y < 1.6) continue // derrière le fourneau
-        const pan = cyl(r, r, 0.05, x, y - (i % 3) * 0.05, BACK - 0.09, M.copper, 16)
+        const top = y + 0.06 // toutes pendues à la même hauteur
+        const pan = cyl(r, r * 0.9, 0.06, x, top - r, BACK - 0.08, M.copper, 20)
         pan.rotation.x = Math.PI / 2
-        box(0.03, 0.2, 0.02, x, y + 0.12, BACK - 0.09, M.copper)
+        box(0.026, 0.2, 0.014, x, top + 0.085, BACK - 0.06, M.copper)
       }
     }
     // sur le mur de côté : chaudrons, bassines, moules en cuivre sur une étagère
-    box(0.32, 0.04, 2.6, RIGHT - 0.18, 2.2, 30.5, M.wood)
+    box(0.34, 0.04, 2.6, RIGHT - 0.17, 2.2, 30.5, M.wood)
     for (let i = 0; i < 7; i++) cyl(0.12 + (i % 2) * 0.04, 0.1, 0.18, RIGHT - 0.18, 2.32, 29.4 + i * 0.36, M.copper, 14)
     for (let i = 0; i < 6; i++) {
       const p = cyl(0.14, 0.14, 0.04, RIGHT - 0.06, 1.6, 29.5 + i * 0.4, M.copper, 16)
       p.rotation.z = Math.PI / 2
     }
+    box(0.025, 0.025, 2.4, RIGHT - 0.03, 1.9, 30.5, M.brass)
+    for (let i = 0; i < 6; i++) box(0.014, 0.2, 0.026, RIGHT - 0.04, 1.82, 29.5 + i * 0.4, M.copper)
+    for (const dz of [-1.1, 0, 1.1]) box(0.28, 0.03, 0.03, RIGHT - 0.15, 2.165, 30.5 + dz, M.darkWood)
     // évier de pierre avec sa pompe
     box(1.3, 0.85, 0.6, P_KITCHEN + 0.9, 0.43, BACK - 0.32, M.stone, true)
-    box(1.1, 0.12, 0.45, P_KITCHEN + 0.9, 0.82, BACK - 0.32, lam({ color: '#a89e8e' }))
-    cyl(0.03, 0.03, 0.5, P_KITCHEN + 1.2, 1.1, BACK - 0.1, M.copper, 8)
+    box(1.06, 0.01, 0.38, P_KITCHEN + 0.9, 0.858, BACK - 0.32, lam({ color: '#8f8678' }))
+    for (const s of [-1, 1]) {
+      box(0.1, 0.05, 0.6, P_KITCHEN + 0.9 + s * 0.6, 0.875, BACK - 0.32, M.stone)
+      box(1.3, 0.05, 0.1, P_KITCHEN + 0.9, 0.875, BACK - 0.32 + s * 0.25, M.stone)
+    }
+    cyl(0.022, 0.028, 0.26, P_KITCHEN + 0.9, 1.02, BACK - 0.08, M.copper, 10)
+    box(0.026, 0.026, 0.2, P_KITCHEN + 0.9, 1.13, BACK - 0.17, M.copper)
+    cyl(0.014, 0.014, 0.05, P_KITCHEN + 0.9, 1.1, BACK - 0.26, M.copper, 8)
+    for (const s of [-1, 1]) box(0.07, 0.016, 0.016, P_KITCHEN + 0.9 + s * 0.055, 1.05, BACK - 0.08, M.brass)
     // grande table de bois, ses chaises, la vaisselle bleue et blanche
     box(2.0, 0.07, 1.0, cx, 0.8, 30.2, M.wood, true)
     for (const [dx, dz] of [[-0.9, -0.42], [0.9, -0.42], [-0.9, 0.42], [0.9, 0.42]]) box(0.08, 0.78, 0.08, cx + dx, 0.39, 30.2 + dz, M.darkWood)
     for (let i = 0; i < 3; i++) cyl(0.08 + (i % 2) * 0.03, 0.06, 0.18, cx - 0.62 + i * 0.27, 0.93, 30.16, i % 2 ? M.copper : M.porcelain, 12)
     for (const [dx, dz] of [[-0.55, 0.75], [0.55, 0.75], [-0.55, -0.75], [0.55, -0.75]]) {
       box(0.42, 0.05, 0.42, cx + dx, 0.46, 30.2 + dz, M.wood)
-      box(0.42, 0.55, 0.05, cx + dx, 0.75, 30.2 + dz + Math.sign(dz) * 0.2, M.wood)
+      const o = Math.sign(dz)
+      for (const lx of [-0.18, 0.18]) {
+        box(0.04, 0.44, 0.04, cx + dx + lx, 0.22, 30.2 + dz - o * 0.18, M.darkWood)
+        box(0.04, 1.02, 0.04, cx + dx + lx, 0.51, 30.2 + dz + o * 0.19, M.darkWood)
+      }
+      for (const y of [0.68, 0.94]) box(0.34, 0.1, 0.025, cx + dx, y, 30.2 + dz + o * 0.19, M.wood)
     }
-    // vaisselier bleu près de la fenêtre
-    box(0.4, 1.8, 1.4, RIGHT - 0.22, 0.9, 27.8, M.blueTrim, true)
-    for (let r = 0; r < 3; r++)
+    solid.push([cx - 1.0, 29.0, cx + 1.0, 31.4])
+    // vaisselier bleu près de la fenêtre : bas fermé, étagères ouvertes
+    box(0.42, 0.85, 1.4, RIGHT - 0.22, 0.425, 27.8, M.blueTrim, true)
+    box(0.46, 0.03, 1.46, RIGHT - 0.23, 0.865, 27.8, M.lightBlueWood)
+    for (const s of [-1, 1]) {
+      box(0.015, 0.68, 0.62, RIGHT - 0.437, 0.44, 27.8 + s * 0.33, M.lightBlueWood)
+      box(0.02, 0.05, 0.02, RIGHT - 0.45, 0.5, 27.8 + s * 0.06, M.brass)
+      box(0.3, 0.92, 0.04, RIGHT - 0.17, 1.34, 27.8 + s * 0.68, M.blueTrim)
+    }
+    box(0.03, 0.92, 1.36, RIGHT - 0.03, 1.34, 27.8, M.blueTrim)
+    box(0.36, 0.03, 1.44, RIGHT - 0.19, 1.815, 27.8, M.lightBlueWood)
+    box(0.28, 0.025, 1.32, RIGHT - 0.17, 1.34, 27.8, M.lightBlueWood)
+    for (let r = 0; r < 2; r++)
       for (let pl = 0; pl < 4; pl++) {
-        const plate = cyl(0.12, 0.12, 0.02, RIGHT - 0.45, 0.75 + r * 0.42, 27.35 + pl * 0.3, (pl + r) % 2 ? M.plateBlue : M.porcelain, 14)
-        plate.rotation.z = Math.PI / 2
+        const y = [0.88, 1.3525][r]
+        const z = 27.32 + pl * 0.32
+        const plate = cyl(0.14, 0.14, 0.014, RIGHT - 0.09, y + 0.14, z, (pl + r) % 2 ? M.plateBlue : M.porcelain, 22)
+        const heart = cyl(0.085, 0.085, 0.016, RIGHT - 0.091, y + 0.14, z, (pl + r) % 2 ? M.porcelain : M.plateBlue, 20)
+        plate.rotation.z = heart.rotation.z = Math.PI / 2 - 0.14
+        cyl(0.036, 0.026, 0.06, RIGHT - 0.25, y + 0.03, z + 0.12, (pl + r) % 2 ? M.porcelain : M.plateBlue, 12)
       }
   }
 

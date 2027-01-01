@@ -196,6 +196,11 @@ function strokeMaterial(tex: THREE.Texture, moods: Moods, mirror = false) {
       varying vec2 vUv; varying vec3 vColor; varying float vFog; varying vec3 vWorld; varying float vSeed;
       void main() {
         vec3 p = aPos;
+        // vu de la maison, le feuillage des façades est repoussé dehors : il ne traverse plus les murs
+        if (cameraPosition.z > 26.6) {
+          if (p.z < 26.7) p.z -= 0.55 * smoothstep(25.6, 26.2, p.z);
+          else if (p.z > 34.0 && p.z < 35.4) p.z += 0.6;
+        }
         float sw = aExtra.y;
         // rafales de vent qui traversent le jardin en vagues
         float gust = 0.55 + 0.9 * max(0.0, sin(uTime * 0.55 - p.x * 0.12 - p.z * 0.08));

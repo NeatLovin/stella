@@ -50,6 +50,9 @@ export function buildDecor({ box, cyl, add, lam, block, M, at }: DecorKit) {
   }
   const ring = (r: number, tube: number, x: number, y: number, z: number, m: Mat) => add(new THREE.TorusGeometry(r, tube, 6, 22), m, x, y, z)
 
+  /** tige souple passant par des points */
+  const stem = (pts: [number, number, number][], rad: number, m: Mat) => add(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts.map((q) => new THREE.Vector3(...q))), pts.length * 2, rad, 5), m, 0, 0, 0)
+
   // ---------- végétal ----------
   const posy = (x: number, y: number, z: number, colors: Mat[], n = 12, r = 0.12) => {
     for (let i = 0; i < n; i++) {
@@ -66,15 +69,16 @@ export function buildDecor({ box, cyl, add, lam, block, M, at }: DecorKit) {
       const lean = 0.1 + rnd() * 0.08
       const m = [C.pink, C.coral, C.cream, C.violet, C.electric, C.apple][i % 6]
       const hh = h * (0.8 + rnd() * 0.3)
+      const way: [number, number, number][] = [[x, y - 0.12, z]]
       for (let k = 0; k < 9; k++) {
         const u = k / 8
         const px = x + Math.cos(a) * lean * (0.25 + u)
         const pz = z + Math.sin(a) * lean * (0.25 + u)
         const s = 1 - u * 0.68
-        ball(0.036 * s, px + Math.cos(k * 2.4) * 0.016, y + hh * (0.28 + u * 0.72), pz + Math.sin(k * 2.4) * 0.016, u > 0.9 ? C.leaf : m, 1.15, 0.95, 1.15, 6)
+        way.push([px, y + hh * (0.28 + u * 0.72), pz])
+        ball(0.038 * s, px + Math.cos(k * 2.4) * 0.016 * s, y + hh * (0.28 + u * 0.72), pz + Math.sin(k * 2.4) * 0.016 * s, u > 0.9 ? C.leaf : m, 1.15, 0.95, 1.15, 6)
       }
-      const st = cyl(0.005, 0.006, hh * 0.62, x + Math.cos(a) * lean * 0.35, y + hh * 0.28, z + Math.sin(a) * lean * 0.35, C.leafDark, 5)
-      st.rotation.set(Math.sin(a) * 0.25, 0, -Math.cos(a) * 0.25)
+      stem(way, 0.006, C.leafDark)
       const lf = add(new THREE.ConeGeometry(0.014, hh * 0.6, 4), C.leaf, x + Math.cos(a + 0.5) * 0.07, y + hh * 0.26, z + Math.sin(a + 0.5) * 0.07)
       lf.rotation.set(Math.sin(a + 0.5) * 0.4, 0, -Math.cos(a + 0.5) * 0.4)
     }
@@ -89,13 +93,22 @@ export function buildDecor({ box, cyl, add, lam, block, M, at }: DecorKit) {
     for (let i = 0; i < 11; i++) {
       const a = i * 2.4
       const up = 0.45 + (i % 4) * 0.16
-      for (let k = 0; k < 11; k++) {
-        const u = k / 10
-        const d = u * (0.34 + (i % 3) * 0.04)
-        const yy = 0.3 + (h - 0.3) * up * Math.sin(Math.min(1, u * 1.15) * 1.9)
-        const lf = ball(0.075 * (1.1 - u * 0.55), x + Math.cos(a) * d, yy, z + Math.sin(a) * d, i % 2 ? C.leaf : C.leafDark, 1.5, 0.5, 0.6, 6)
-        lf.rotation.y = -a
+      const reach = 0.34 + (i % 3) * 0.04
+      const m = i % 2 ? C.leaf : C.leafDark
+      const way: [number, number, number][] = [[x, 0.2, z]]
+      for (let k = 0; k < 9; k++) {
+        const u = (k + 1) / 9
+        const q: [number, number, number] = [x + Math.cos(a) * u * reach, 0.3 + (h - 0.3) * up * Math.sin(Math.min(1, u * 1.15) * 1.9), z + Math.sin(a) * u * reach]
+        way.push(q)
+        if (k < 2) continue
+        // folioles de part et d'autre de la nervure, plus courtes vers la pointe
+        for (const s of [-1, 1]) {
+          const len = 0.085 * (1.15 - u * 0.65)
+          const lf = ball(len, q[0] + Math.cos(a + s * 1.15) * len * 0.8, q[1] - 0.012, q[2] + Math.sin(a + s * 1.15) * len * 0.8, m, 1, 0.16, 0.34, 6)
+          lf.rotation.y = -(a + s * 1.15)
+        }
       }
+      stem(way, 0.007, C.leafDark)
     }
     block(x - 0.3, z - 0.3, x + 0.3, z + 0.3)
   }
@@ -170,6 +183,7 @@ export function buildDecor({ box, cyl, add, lam, block, M, at }: DecorKit) {
     const w = x1 - x0
     const cx = (x0 + x1) / 2
     box(w, 0.13, 0.03, cx, 0.065, BACK - 0.03, base)
+    for (const [a, b] of x0 < 0 && x1 > 0 ? [[x0, -0.91], [0.91, x1]] : [[x0, x1]]) box(b - a, 0.13, 0.03, (a + b) / 2, 0.065, FRONT + 0.03, base)
     box(w, 0.07, 0.07, cx, CEIL - 0.035, BACK - 0.035, top)
     box(w, 0.07, 0.07, cx, CEIL - 0.035, FRONT + 0.035, top)
     for (const [x, s] of [[x0, 1], [x1, -1]] as const) {
@@ -181,7 +195,7 @@ export function buildDecor({ box, cyl, add, lam, block, M, at }: DecorKit) {
   }
   const SILL = [[C.pink, M.cloth], [C.electric, C.violet], [C.coral, C.lemon], [C.apple, C.pink]]
   WINDOWS.forEach((wx, i) => {
-    box(1.34, 0.04, 0.2, wx, 0.9, FRONT + 0.11, M.white)
+    box(1.18, 0.04, 0.2, wx, 0.9, FRONT + 0.11, M.white)
     for (const dx of i % 2 ? [-0.3, 0.3] : [0]) {
       pot(wx + dx, 0.92, FRONT + 0.12, 0.72, i % 3 ? C.terracotta : M.porcelain)
       posy(wx + dx, 1.07, FRONT + 0.13, SILL[i % 4], 11, 0.1)
@@ -222,20 +236,20 @@ export function buildDecor({ box, cyl, add, lam, block, M, at }: DecorKit) {
   block(-15.8, 29.9, -15.15, 30.5)
   palm(-15.45, 33.9, 1.55)
   palm(-9.95, 27.15, 1.4)
-  books(-15.3, 1.65, 28.05, 4)
-  books(-15.3, 1.65, 28.6, 3, 0.4)
-  cyl(0.03, 0.035, 0.05, -14.5, 0.785, 28.35, M.tin, 10)
-  box(0.006, 0.17, 0.02, -14.49, 0.87, 28.35, M.cloth).rotation.z = -0.35
-  cyl(0.15, 0.11, 0.3, -14.6, 0.15, 27.6, M.wicker, 14)
-  for (let i = 0; i < 4; i++) ball(0.055, -14.6 + Math.cos(i * 1.6) * 0.06, 0.3, 27.6 + Math.sin(i * 1.6) * 0.06, M.cloth, 1, 0.8, 1, 5)
-  block(-14.75, 27.45, -14.45, 27.75)
+  books(-15.76, 1.115, 27.85, 4)
+  books(-15.76, 1.115, 28.7, 3, 0.2)
+  cyl(0.03, 0.035, 0.05, -15.5, 0.8, 28.5, M.tin, 10)
+  box(0.006, 0.17, 0.02, -15.49, 0.89, 28.5, M.cloth).rotation.z = -0.35
+  cyl(0.15, 0.11, 0.3, -15.45, 0.15, 27.28, M.wicker, 14)
+  for (let i = 0; i < 4; i++) ball(0.055, -15.45 + Math.cos(i * 1.6) * 0.06, 0.3, 27.28 + Math.sin(i * 1.6) * 0.06, M.cloth, 1, 0.8, 1, 5)
+  posy(-12.5, 0.82, 31.3, [C.pink, C.lemon, M.cloth, C.electric], 16, 0.11)
   // plaid bleu jeté sur le canapé, tasse oubliée sur la table basse
   box(0.55, 0.03, 0.86, -11.8, 0.465, BACK - 0.62, C.electric)
   box(0.55, 0.34, 0.03, -11.8, 0.31, BACK - 1.085, C.electric)
   for (let i = 0; i < 8; i++) box(0.02, 0.05, 0.012, -12.04 + i * 0.069, 0.12, BACK - 1.085, M.cloth)
   cyl(0.06, 0.06, 0.008, -12.72, 0.585, 31.45, M.porcelain, 14)
   cyl(0.034, 0.026, 0.05, -12.72, 0.612, 31.45, M.plateBlue, 12)
-  for (const z of [29.3, 31.7]) sconce(P_EPI, 2.15, z, -1)
+  for (const z of [29.52, 31.48]) sconce(P_EPI, 2.15, z, -1)
 
   // ================= épicerie =================
   {
@@ -244,6 +258,7 @@ export function buildDecor({ box, cyl, add, lam, block, M, at }: DecorKit) {
     // bouquets d'herbes sèches, tresses d'ail et d'oignons
     for (let i = 0; i < 6; i++) {
       const x = cx - 0.78 + i * 0.31
+      cyl(0.005, 0.005, 0.12, x, 2.89, 33.3, M.wicker, 5)
       if (i % 2) {
         for (let k = 0; k < 6; k++) ball(0.045, x + (k % 2 ? 0.025 : -0.025), 2.86 - k * 0.07, 33.3, i === 3 ? C.onion : C.garlic, 1, 0.9, 1, 7)
       } else {
@@ -261,7 +276,10 @@ export function buildDecor({ box, cyl, add, lam, block, M, at }: DecorKit) {
     cyl(0.05, 0.07, 0.03, cx - 0.05, 0.87, BACK - 0.42, M.brass, 12)
     cyl(0.008, 0.008, 0.2, cx - 0.05, 0.97, BACK - 0.42, M.brass, 6)
     box(0.26, 0.01, 0.01, cx - 0.05, 1.07, BACK - 0.42, M.brass).rotation.z = 0.08
-    for (const d of [-0.13, 0.13]) cyl(0.055, 0.03, 0.02, cx - 0.05 + d, 0.97 + d * 0.08, BACK - 0.42, M.brass, 14)
+    for (const d of [-0.13, 0.13]) {
+      cyl(0.055, 0.03, 0.02, cx - 0.05 + d, 0.97 + d * 0.08, BACK - 0.42, M.brass, 14)
+      for (const e of [-1, 1]) cyl(0.002, 0.002, 0.1, cx - 0.05 + d + e * 0.024, 1.025 + d * 0.08, BACK - 0.42, M.brass, 4).rotation.z = e * 0.45
+    }
     fruit(cx + 0.72, 0.855, BACK - 0.38, M.wicker)
     cyl(0.005, 0.005, 0.5, cx, CEIL - 0.25, 30.6, M.iron, 5)
     cyl(0.03, 0.17, 0.12, cx, CEIL - 0.54, 30.6, M.tin, 16)
@@ -283,10 +301,10 @@ export function buildDecor({ box, cyl, add, lam, block, M, at }: DecorKit) {
     ball(0.1, cx + 0.68, 2.3, BACK - 0.22, C.electric, 1, 1.05, 1, 14)
     cyl(0.03, 0.04, 0.1, cx + 0.68, 2.43, BACK - 0.22, C.electric, 12)
     // thé servi, plaid, pile de livres au pied du fauteuil
-    ball(0.055, cx - 0.2, 0.69, 31.55, M.porcelain, 1, 0.9, 1, 12)
-    cyl(0.008, 0.012, 0.08, cx - 0.27, 0.7, 31.55, M.porcelain, 6).rotation.z = 0.9
-    ball(0.012, cx - 0.2, 0.75, 31.55, M.plateBlue)
-    cyl(0.03, 0.022, 0.04, cx - 0.02, 0.665, 31.6, M.plateBlue, 12)
+    ball(0.055, cx - 0.12, 0.69, 31.55, M.porcelain, 1, 0.9, 1, 12)
+    cyl(0.008, 0.012, 0.08, cx - 0.19, 0.7, 31.55, M.porcelain, 6).rotation.z = 0.9
+    ball(0.012, cx - 0.12, 0.745, 31.55, M.plateBlue)
+    cyl(0.03, 0.022, 0.04, cx + 0.04, 0.66, 31.58, M.plateBlue, 12)
     books(P_HALL - 1.5, 0, 32.95, 5)
     box(0.5, 0.02, 0.76, P_SALON + 1.85, 0.49, 29.0, C.electric).rotation.z = -0.02
     palm(P_SALON + 0.4, 33.9, 1.35)
@@ -306,7 +324,7 @@ export function buildDecor({ box, cyl, add, lam, block, M, at }: DecorKit) {
     cyl(0.008, 0.008, 0.5, 0, CEIL - 0.25, 30.2, M.iron, 5)
     for (const [dx, dz] of [[-0.1, -0.1], [0.1, -0.1], [-0.1, 0.1], [0.1, 0.1]]) box(0.014, 0.3, 0.014, dx, CEIL - 0.66, 30.2 + dz, M.iron)
     for (const y of [-0.5, -0.81]) box(0.23, 0.02, 0.23, 0, CEIL + y, 30.2, M.iron)
-    cyl(0.03, 0.045, 0.16, 0, CEIL - 0.7, 30.2, C.shade, 10)
+    cyl(0.03, 0.045, 0.2, 0, CEIL - 0.7, 30.2, C.shade, 12)
     // console, miroir doré, grand vase de glaïeuls, lettres à poster
     const kx = P_DINING - 0.24
     box(0.4, 0.04, 1.15, kx, 0.84, 28.0, M.darkWood)
@@ -320,19 +338,20 @@ export function buildDecor({ box, cyl, add, lam, block, M, at }: DecorKit) {
     candle(kx, 0.86, 28.45, 0.18)
     // patins à glace accrochés au porte-manteau
     for (const s of [0, 1]) {
-      const x = -3.0 + (s ? 0.13 : 0.05)
-      const z = 27.2 + (s ? 0.1 : 0.15)
-      const y = 1.2 - s * 0.06
+      const x = -2.83 + (s ? 0.045 : -0.045)
+      const z = 27.25
+      const y = 1.24 - s * 0.07
       box(0.07, 0.17, 0.09, x, y + 0.05, z, M.cloth)
       box(0.07, 0.07, 0.2, x, y - 0.06, z + 0.05, M.cloth)
       box(0.05, 0.018, 0.17, x, y - 0.105, z + 0.045, M.leather)
       box(0.006, 0.02, 0.24, x, y - 0.145, z + 0.05, C.mirror)
       for (const dz of [-0.03, 0.11]) box(0.008, 0.035, 0.02, x, y - 0.125, z + dz, C.mirror)
       for (let k = 0; k < 4; k++) box(0.05, 0.006, 0.006, x, y + 0.02 + k * 0.03, z + 0.048, C.electric)
-      const lace = box(0.006, 0.36, 0.006, x - 0.02, y + 0.3, z - 0.02, C.electric)
-      lace.rotation.z = 0.18
+      const top = 1.69
+      const lace = box(0.008, top - y - 0.13, 0.008, (x - 2.83) / 2, (top + y + 0.13) / 2, z, C.electric)
+      lace.rotation.z = Math.atan2(x + 2.83, top - y - 0.13)
     }
-    box(0.34, 0.5, 0.05, -3.12, 1.32, 27.1, C.electric) // écharpe
+    for (const [dx, h] of [[-0.03, 0.62], [0.03, 0.5]]) box(0.1, h, 0.018, -3.17, 1.69 - h / 2, 27.25 + dx, C.electric).rotation.y = Math.PI / 2 // écharpe
     // porte-parapluies, bottes de jardin
     cyl(0.11, 0.09, 0.5, 1.75, 0.25, 27.05, M.tin, 14)
     for (const [dx, a, m] of [[-0.03, 0.1, C.electric], [0.04, -0.12, M.red]] as const) {
@@ -356,10 +375,15 @@ export function buildDecor({ box, cyl, add, lam, block, M, at }: DecorKit) {
     box(1.16, 0.22, 0.3, cx, 1.16, z, M.tiles)
     box(0.74, 1.05, 0.04, cx, 0.525, BACK - 0.03, C.soot, true)
     box(1.3, 0.06, 0.42, cx, 1.3, z - 0.02, M.yellowWood)
-    box(1.3, 0.03, 0.3, cx, 0.015, BACK - 0.48, M.stone)
-    for (const [dx, y, r] of [[-0.1, 0.1, 0.1], [0.12, 0.1, -0.15], [0, 0.19, 0.3]]) {
+    box(1.3, 0.03, 0.3, cx, 0.015, BACK - 0.45, M.stone)
+    for (const [dx, y, r] of [[-0.1, 0.105, 0.1], [0.12, 0.105, -0.15], [0, 0.18, 0.3]]) {
       const l = cyl(0.045, 0.045, 0.42, cx + dx, y, z - 0.01, M.darkWood, 8)
       l.rotation.set(0.25 * r, r, Math.PI / 2)
+    }
+    for (const d of [-0.2, 0.2]) {
+      box(0.02, 0.05, 0.3, cx + d, 0.045, z - 0.01, M.iron) // chenets
+      box(0.025, 0.2, 0.025, cx + d, 0.12, z - 0.16, M.iron)
+      ball(0.022, cx + d, 0.235, z - 0.16, M.brass)
     }
     for (let i = 0; i < 7; i++) {
       const f = add(new THREE.ConeGeometry(0.05 + rnd() * 0.02, 0.2 + rnd() * 0.17, 6), i % 2 ? C.flame : C.ember, cx - 0.18 + i * 0.06, 0.3 + rnd() * 0.05, z + 0.02)
@@ -368,12 +392,13 @@ export function buildDecor({ box, cyl, add, lam, block, M, at }: DecorKit) {
     for (let i = 0; i < 8; i++) ball(0.025, cx - 0.2 + i * 0.055, 0.045, z - 0.04, C.ember, 1, 0.7, 1, 5)
     box(1.02, 0.92, 0.04, cx, 1.9, BACK - 0.03, M.gold)
     box(0.9, 0.8, 0.045, cx, 1.9, BACK - 0.034, C.mirror)
-    clock(cx, 1.47, BACK - 0.3, 0.1, M.brass)
+    clock(cx, 1.43, BACK - 0.24, 0.1, M.brass)
     for (const s of [-1, 1]) {
       candle(cx + s * 0.28, 1.33, BACK - 0.24, 0.2)
       cyl(0.05, 0.035, 0.15, cx + s * 0.5, 1.405, BACK - 0.24, M.plateBlue, 12)
       posy(cx + s * 0.5, 1.5, BACK - 0.24, [C.lemon, M.cloth, C.electric], 12, 0.09)
     }
+    for (const d of [-0.4, 0.4]) posy(cx, 0.98, 30.5 + d, [C.lemon, M.cloth, C.coral, C.electric], 16, 0.11)
     // la table mise : couverts, serviettes, carafe, pain, fruits, bougies
     const cz = 30.5
     for (let i = 0; i < 8; i++) {
@@ -410,13 +435,13 @@ export function buildDecor({ box, cyl, add, lam, block, M, at }: DecorKit) {
     }
     // sur le feu : marmite, cafetière, poêle ; braises derrière les portes du fourneau
     const sy = 0.98
-    cyl(0.16, 0.15, 0.2, cx - 0.75, sy + 0.1, BACK - 0.5, M.copper, 18)
-    cyl(0.165, 0.165, 0.02, cx - 0.75, sy + 0.21, BACK - 0.5, M.copper, 18)
-    ball(0.02, cx - 0.75, sy + 0.235, BACK - 0.5, M.brass)
-    cyl(0.07, 0.11, 0.2, cx + 0.25, sy + 0.1, BACK - 0.48, C.electric, 16)
-    ball(0.07, cx + 0.25, sy + 0.2, BACK - 0.48, C.electric, 1, 0.5, 1, 12)
-    cyl(0.01, 0.018, 0.16, cx + 0.13, sy + 0.13, BACK - 0.48, C.electric, 8).rotation.z = 0.7
-    ring(0.055, 0.009, cx + 0.38, sy + 0.12, BACK - 0.48, C.electric)
+    cyl(0.16, 0.15, 0.2, cx - 0.75, sy + 0.1, BACK - 0.45, M.copper, 18)
+    cyl(0.165, 0.165, 0.02, cx - 0.75, sy + 0.21, BACK - 0.45, M.copper, 18)
+    ball(0.02, cx - 0.75, sy + 0.235, BACK - 0.45, M.brass)
+    cyl(0.07, 0.11, 0.2, cx + 0.25, sy + 0.1, BACK - 0.45, C.electric, 16)
+    ball(0.07, cx + 0.25, sy + 0.2, BACK - 0.45, C.electric, 1, 0.5, 1, 12)
+    cyl(0.01, 0.018, 0.16, cx + 0.13, sy + 0.13, BACK - 0.45, C.electric, 8).rotation.z = 0.7
+    ring(0.055, 0.009, cx + 0.38, sy + 0.12, BACK - 0.45, C.electric)
     cyl(0.14, 0.12, 0.04, cx + 1.25, sy + 0.02, BACK - 0.45, M.iron, 18)
     box(0.03, 0.02, 0.24, cx + 1.25, sy + 0.04, BACK - 0.68, M.iron)
     for (const [dx, dz] of [[-0.04, 0], [0.05, 0.03]]) {
@@ -432,13 +457,16 @@ export function buildDecor({ box, cyl, add, lam, block, M, at }: DecorKit) {
       box(0.26, 0.36, 0.014, cx + dx, 0.56, BACK - 0.93, m)
       for (const y of [0.45, 0.5]) box(0.262, 0.014, 0.016, cx + dx, y, BACK - 0.931, m === M.cloth ? C.electric : M.cloth)
     }
-    for (const x of [P_KITCHEN + 0.45, RIGHT - 0.4])
+    for (const x of [P_KITCHEN + 0.45, RIGHT - 0.4]) {
+      cyl(0.005, 0.005, 0.14, x, 2.58, BACK - 0.12, M.wicker, 5)
+      box(0.02, 0.02, 0.14, x, 2.64, BACK - 0.07, M.iron)
       for (let k = 0; k < 7; k++) ball(0.045, x + (k % 2 ? 0.028 : -0.028), 2.5 - k * 0.07, BACK - 0.12, x < cx ? C.garlic : C.onion, 1, 0.9, 1, 7)
+    }
     // épices au-dessus de l'évier, savon, botte de poireaux
-    box(1.2, 0.03, 0.16, P_KITCHEN + 0.95, 1.52, BACK - 0.1, M.wood)
+    box(1.2, 0.03, 0.16, P_KITCHEN + 0.95, 1.33, BACK - 0.1, M.wood)
     for (let i = 0; i < 8; i++) {
-      cyl(0.04, 0.04, 0.1, P_KITCHEN + 0.48 + i * 0.135, 1.585, BACK - 0.1, [M.glassJar, C.orange, C.leaf, C.apple, M.glassJar, C.lemon, C.crust, C.violet][i], 10)
-      cyl(0.042, 0.042, 0.02, P_KITCHEN + 0.48 + i * 0.135, 1.645, BACK - 0.1, M.wood, 10)
+      cyl(0.04, 0.04, 0.1, P_KITCHEN + 0.48 + i * 0.135, 1.395, BACK - 0.1, [M.glassJar, C.orange, C.leaf, C.apple, M.glassJar, C.lemon, C.crust, C.violet][i], 10)
+      cyl(0.042, 0.042, 0.02, P_KITCHEN + 0.48 + i * 0.135, 1.455, BACK - 0.1, M.wood, 10)
     }
     // la table : planche, tomates, pain, citrons
     const ty = 0.836
@@ -452,10 +480,10 @@ export function buildDecor({ box, cyl, add, lam, block, M, at }: DecorKit) {
     cyl(0.26, 0.19, 0.24, 12.5, 0.12, 27.05, M.wicker, 16)
     for (let i = 0; i < 14; i++) ball(0.06 + (i % 3) * 0.012, 12.5 + Math.cos(i * 2.4) * 0.15, 0.26 + (i % 2) * 0.03, 27.05 + Math.sin(i * 2.4) * 0.15, [C.orange, C.leaf, C.apple, C.leafDark, C.onion][i % 5], 1, i % 5 === 0 ? 1.6 : 0.9, 1, 7)
     block(12.2, 26.75, 12.8, 27.35)
-    pot(RIGHT - 0.24, 1.8, 27.5, 0.9, M.porcelain)
-    posy(RIGHT - 0.24, 1.98, 27.5, [C.coral, C.apple], 16, 0.13)
-    cyl(0.09, 0.07, 0.24, RIGHT - 0.24, 1.92, 28.1, M.plateBlue, 14)
-    posy(RIGHT - 0.24, 2.05, 28.1, [C.lemon, M.cloth], 14, 0.11)
+    pot(RIGHT - 0.22, 1.83, 27.5, 0.9, M.porcelain)
+    posy(RIGHT - 0.22, 2.0, 27.5, [C.coral, C.apple], 16, 0.13)
+    cyl(0.09, 0.07, 0.24, RIGHT - 0.22, 1.95, 28.1, M.plateBlue, 14)
+    posy(RIGHT - 0.22, 2.1, 28.1, [C.lemon, M.cloth], 14, 0.11)
   }
 
   return {
