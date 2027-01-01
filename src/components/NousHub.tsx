@@ -5,6 +5,7 @@ import { useSettings } from '../context'
 import { useLoad } from '../hooks/useLoad'
 import { api } from '../lib/api'
 import { todayISO } from '../lib/dates'
+import { gardenHasNews } from '../lib/giverny/update'
 import { EASE_OUT } from '../lib/motion'
 
 // Page « Nous » rangée : une seule carte « À la une » (celle du jour) et une grille « Nos coins ».
@@ -71,6 +72,7 @@ export function Corners({ children }: { children: ReactNode }) {
 
 /** Grande tuile du jardin de Giverny, en tête de « Nos coins » (une petite toile peinte) */
 export function GardenTile() {
+  const [fresh] = useState(gardenHasNews)
   return (
     <Link
       to="/jardin"
@@ -86,11 +88,22 @@ export function GardenTile() {
         <span className="font-display block text-[1.45rem] leading-tight">
           Le jardin <span className="italic">de Giverny</span>
         </span>
-        <span className="block text-sm text-starlight/80">Se promener chez Monet ✦</span>
+        <span className="block text-sm text-starlight/80">{fresh ? 'Du nouveau chez Monet ✦' : 'Se promener chez Monet ✦'}</span>
       </span>
       <span className="relative z-10 ml-auto text-2xl transition-transform duration-300 group-hover:translate-x-1" aria-hidden>
         ›
       </span>
+      {fresh && (
+        <span className="absolute top-2.5 right-3 z-10 flex items-center gap-1.5 rounded-full bg-night/75 py-1 pr-2.5 pl-2 text-[0.68rem] font-medium text-gold ring-1 ring-gold/45 backdrop-blur">
+          <motion.span
+            aria-hidden
+            className="h-2 w-2 rounded-full bg-gold shadow-[0_0_10px_#ffd98a]"
+            animate={{ scale: [1, 1.35, 1] }}
+            transition={{ duration: 1.6, repeat: Infinity }}
+          />
+          Nouveau
+        </span>
+      )}
     </Link>
   )
 }

@@ -6,6 +6,7 @@ import { useDialog } from '../hooks/useDialog'
 import { useGardenAudio } from '../hooks/useGardenAudio'
 import { EGGS, foundEgg, readEggs, type EggId } from '../lib/giverny/eggIds'
 import { playEgg } from '../lib/giverny/houseSounds'
+import { markGardenSeen } from '../lib/giverny/update'
 import { useSpotifyLoop } from '../hooks/useSpotifyLoop'
 import { api } from '../lib/api'
 import { FLOWERS, isBloomed, isSecretDate, type FlowerId } from '../lib/flowers'
@@ -241,6 +242,7 @@ function Garden({ onClose }: { onClose: () => void }) {
     const t = window.setTimeout(() => {
       setPhase('garden')
       addVisit()
+      markGardenSeen() // éteint la pastille « Nouveau » de la tuile
       if (visits < 2) setHint(true) // le mode d'emploi : une fois dehors, et seulement les 2 premières visites
     }, 1900)
     return () => clearTimeout(t)
