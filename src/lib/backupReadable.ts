@@ -1,5 +1,6 @@
 import { FLOWERS, GARDEN_OPENS, isSecretDate, type FlowerId } from './flowers'
 import { formatLong, formatRange } from './dates'
+import { isWishRevealed, parseWishes, type Wishes } from './newyear'
 
 // Version « à lire » de la sauvegarde : des fichiers texte qu'on ouvre sur n'importe quel téléphone,
 // sans devoir fouiller dans les JSON. Les données brutes restent dans data/.
@@ -31,7 +32,10 @@ const MILESTONE_ORDER = (key: string) => {
   return m ? +m[2] * (m[1] === 'years' ? 365 : m[1] === 'months' ? 30.4 : 1) : Infinity
 }
 
-export function readableFiles(data: Tables): Record<string, string> {
+const SEALED = (revealYear: number) => `(scellé jusqu’au 31 décembre ${revealYear} à 23 h)`
+const REVIEW: Record<string, string> = { oui: 'réalisé ✦', partiel: 'en partie', non: 'pas encore' }
+
+export function readableFiles(data: Tables, now: Date = new Date()): Record<string, string> {
   const settings = Object.fromEntries(rows(data, 'settings').map((r) => [s(r.key), s(r.value)]))
   const who = (a: unknown) => (a === 'her' ? settings.her_name || 'Elle' : settings.his_name || 'Lui')
   const out: Record<string, string> = {}
@@ -50,7 +54,6 @@ export function readableFiles(data: Tables): Record<string, string> {
   out['mots.txt'] = [
     rule('Mot d’accueil') + '\n' + block(settings.welcome ?? ''),
     rule(`Le jardin de Giverny (ouvert le ${formatLong(GARDEN_OPENS)}) : le mot sur la porte`) + '\n' + block(settings.giverny_message ?? ''),
-    settings.recap_message ? rule('Le dernier mot du récap « Notre année »') + '\n' + block(settings.recap_message) : '',
     milestones.length
       ? rule('Messages des étapes') +
         '\n' +
@@ -81,11 +84,48 @@ export function readableFiles(data: Tables): Record<string, string> {
           block(s(d.body)),
           ...(extra.length ? ['', ...extra] : []),
           ...(st?.opened_at ? ['', `Ouvert le ${day(st.opened_at)}`] : []),
-          ...(st?.answer ? [`Réponse : ${s(st.answer)}`] : []),
+          ...(st?.answer ? [d.kind === 'voeu' ? 'Réponse : voir voeux.txt' : `Réponse : ${s(st.answer)}`] : []),
         ]
         return lines.join('\n')
       })
       .join('\n\n\n')
+
+  // Nos vœux, par année : ceux du calendrier de l'Avent (pour l'année suivante), puis ceux scellés en relisant les précédents
+  const wishes = new Map<number, { wishes: Wishes; reviews: Partial<Record<'her' | 'him', string>> }>()
+  const wishYear = (y: number) => wishes.get(y) ?? wishes.set(y, { wishes: {}, reviews: {} }).get(y)!
+  for (const d of rows(data, 'advent_days').filter((x) => x.kind === 'voeu'))
+    Object.assign(wishYear(Number(s(d.date).slice(0, 4)) + 1).wishes, parseWishes(s(state[s(d.date)]?.answer)))
+  for (const w of rows(data, 'year_wishes')) {
+    const a = w.author === 'her' ? 'her' : 'him'
+    const y = wishYear(Number(w.year))
+    if (w.wish) y.wishes[a] = s(w.wish)
+    if (w.review) y.reviews[a] = s(w.review)
+  }
+  out['voeux.txt'] =
+    rule('Nos vœux') +
+    '\n' +
+    ([...wishes.entries()]
+      .sort((a, b) => a[0] - b[0])
+      .map(([year, y]) => {
+        const lines = (['her', 'him'] as const)
+          .filter((a) => y.wishes[a])
+          .map((a) => {
+            const review = y.reviews[a] ? `\nUn an après : ${REVIEW[y.reviews[a]] ?? y.reviews[a]}` : ''
+            // un vœu encore scellé ne se lit pas ici non plus
+            return `${who(a)}\n${isWishRevealed(year - 1, now) ? block(s(y.wishes[a])) : SEALED(year - 1)}${review}`
+          })
+        return lines.length ? `Pour ${year}\n\n${lines.join('\n\n')}` : ''
+      })
+      .filter(Boolean)
+      .join('\n\n\n') || '(aucun vœu pour l’instant)')
+
+  // Le Wrap « Notre année » : ce qui est écrit ou choisi (le reste des stories est calculé depuis les données)
+  out['wrap.txt'] =
+    rule('Le Wrap « Notre année »') +
+    `\nLe son de l’année : ${settings.wrap_song || '(le plus dédié)'}\n\n` +
+    rule('Le mot de fin') +
+    '\n' +
+    block(settings.recap_message ?? '')
 
   // Bocal
   const reasons = rows(data, 'reasons').sort((a, b) => s(a.created_at).localeCompare(s(b.created_at)))

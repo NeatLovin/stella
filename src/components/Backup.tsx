@@ -39,11 +39,13 @@ Contenu
 - a-lire/ : tout en texte, facile à ouvrir sur le téléphone
   fleurs.txt (chaque fleur, sa date d'éclosion et son message), mots.txt (mot d'accueil, mot sur la porte
   du jardin de Giverny, messages des étapes), calendrier-avent.txt (les 25 jours, ouverts et réponses),
+  voeux.txt (nos vœux de chaque année et leur bilan), wrap.txt (le son de l'année et le mot de fin),
   bocal.txt, projets.txt, souvenirs.txt, photos.txt, dedicaces.txt, wishlist.txt, films.txt
 - data/tout.json : toutes les tables dans un seul fichier
 - data/<table>.json : une table par fichier
 - data/cet-appareil.json : réglages de cet appareil (visites du jardin, volume de la musique, nouveautés vues)
-- fichiers/ : toutes les photos et fichiers du stockage privé (dont la musique du jardin), avec leurs chemins d'origine
+- fichiers/ : toutes les photos et fichiers du stockage privé, avec leurs chemins d'origine
+  dont fichiers/cahier/ (les pages scannées du cahier) et fichiers/music/ (la musique du jardin)
   (les tables y font référence par ce chemin, par exemple « timeline/abc.jpg »)
 
 Restaurer
@@ -127,7 +129,8 @@ export function BackupPanel() {
         <h3 className="font-display text-2xl">Sauvegarde</h3>
         <p className="mt-2 text-mist">
           Télécharge tout Stella dans un seul fichier .zip : souvenirs, bocal, fleurs et leurs messages, mot du jardin de Giverny,
-          calendrier de l’Avent, dédicaces, nos projets, wishlist, ciné, cycle, réglages, toutes les photos et la musique. Une version texte
+          calendrier de l’Avent, nos vœux, le Wrap, le cahier, dédicaces, nos projets, wishlist, ciné, cycle, réglages, toutes les photos et la
+          musique. Une version texte
           facile à lire est rangée dans le dossier « a-lire ».
         </p>
       </div>

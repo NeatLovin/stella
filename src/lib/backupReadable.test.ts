@@ -31,4 +31,28 @@ describe('sauvegarde à lire', () => {
     expect(files['calendrier-avent.txt']).toContain('Ouvert le 25 décembre 2026')
     expect(files['bocal.txt']).toContain('★ Parce que test  (Lui, 25 décembre 2026)')
   })
+
+  it('met les vœux au propre, sans dévoiler ceux encore scellés', () => {
+    const data = {
+      settings: [
+        { key: 'her_name', value: 'Elle' },
+        { key: 'his_name', value: 'Lui' },
+        { key: 'wrap_song', value: 'https://open.spotify.com/track/abc' },
+        { key: 'recap_message', value: 'Mot de fin' },
+      ],
+      advent_days: [{ date: '2026-12-24', kind: 'voeu', title: 'Un vœu', body: '', extra: {} }],
+      advent_state: [{ date: '2026-12-24', opened_at: null, answer: JSON.stringify({ her: 'Vœu elle', him: 'Vœu lui' }) }],
+      year_wishes: [
+        { year: 2027, author: 'her', wish: '', review: 'oui' },
+        { year: 2028, author: 'him', wish: 'Secret', review: null },
+      ],
+    }
+    const open = readableFiles(data, new Date(2027, 0, 1, 12))
+    expect(open['voeux.txt']).toContain('Pour 2027\n\nElle\nVœu elle\nUn an après : réalisé ✦\n\nLui\nVœu lui')
+    expect(open['voeux.txt']).not.toContain('Secret')
+    expect(open['calendrier-avent.txt']).not.toContain('Vœu elle')
+    expect(open['wrap.txt']).toContain('track/abc')
+    expect(open['wrap.txt']).toContain('Mot de fin')
+    expect(readableFiles(data, new Date(2026, 11, 31, 22))['voeux.txt']).not.toContain('Vœu elle')
+  })
 })
