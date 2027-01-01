@@ -200,7 +200,7 @@ function Play({ onClose }: { onClose: () => void }) {
     >
       <canvas ref={canvas} role="img" aria-label="Une tour de peluches et d’objets posée sur un pouf, dans une chambre la nuit" className="absolute inset-0 block h-full w-full" />
 
-      <header className="pointer-events-none absolute inset-x-0 top-0 flex items-start justify-between px-5 pt-[max(1rem,env(safe-area-inset-top))]">
+      <header className="pointer-events-none absolute inset-x-0 top-0 z-10 flex items-start justify-between px-5 pt-[max(1rem,env(safe-area-inset-top))]">
         <div>
           <h2 className="font-display text-3xl font-medium tabular-nums lining-nums">{s && s.placed > 0 ? meters(s.cm) : 'La tour'}</h2>
           <p className="text-sm text-mist tabular-nums">{best > 0 ? `Record : ${meters(best)}` : 'Le plus haut possible'}</p>
@@ -260,9 +260,9 @@ function Play({ onClose }: { onClose: () => void }) {
       )}
 
       {end && (
-        <div aria-live="polite" className="absolute inset-0 flex items-start justify-center px-6 pt-[19dvh]">
+        <div aria-live="polite" className="pointer-events-none absolute inset-0 flex items-start justify-center px-6 pt-[19dvh]">
           <motion.div
-            className="glass max-w-sm rounded-3xl px-7 py-6 text-center"
+            className="glass pointer-events-auto max-w-sm rounded-3xl px-7 py-6 text-center"
             initial={{ opacity: 0, scale: 0.94 }}
             animate={{ opacity: 1, scale: 1 }}
             transition={{ delay: 0.5 }}
@@ -270,13 +270,18 @@ function Play({ onClose }: { onClose: () => void }) {
             <p className="font-display text-2xl leading-snug">{end.excuse}</p>
             <p className="font-display mt-3 text-4xl tabular-nums lining-nums">{meters(end.cm)}</p>
             <p className="mt-1 text-sm text-mist tabular-nums">{end.record ? 'Nouveau record ✦' : `Record : ${meters(best)}`}</p>
-            <button
-              type="button"
-              onClick={() => engine.current?.restart()}
-              className="mt-5 rounded-full bg-electric px-6 py-2.5 text-sm font-medium text-white shadow-[0_0_24px_rgba(46,91,255,.45)]"
-            >
-              Rejouer
-            </button>
+            <div className="mt-5 flex flex-col items-center gap-2">
+              <button
+                type="button"
+                onClick={() => engine.current?.restart()}
+                className="w-full rounded-full bg-electric px-6 py-2.5 text-sm font-medium text-white shadow-[0_0_24px_rgba(46,91,255,.45)]"
+              >
+                Rejouer
+              </button>
+              <button type="button" onClick={onClose} className="w-full rounded-full border border-white/15 bg-white/5 px-6 py-2.5 text-sm text-starlight hover:bg-white/10">
+                Revenir à l’accueil
+              </button>
+            </div>
           </motion.div>
         </div>
       )}

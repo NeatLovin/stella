@@ -8,6 +8,18 @@ import { meters, readTowerBest, TowerGame, TowerThumb } from './TowerGame'
 import { STAGES } from '../lib/jude'
 import { useFestive } from '../hooks/useFestive'
 
+// Nouveau jeu : pastille sur la tuile « Jeux » et dans le menu, jusqu'à la première partie sur cet appareil.
+// Au prochain jeu ajouté, il suffit de changer ce nom (et de marquer sa ligne dans le menu).
+const NEWEST = 'tour'
+const SEEN_KEY = 'stella.seen.jeu'
+const hasNewGame = () => {
+  try {
+    return localStorage.getItem(SEEN_KEY) !== NEWEST
+  } catch {
+    return false // stockage indisponible : pas de pastille impossible à éteindre
+  }
+}
+
 const MEDAL =
   'relative flex shrink-0 items-center justify-center overflow-hidden rounded-full border border-glow/30 bg-[radial-gradient(circle_at_50%_40%,#18225a,#0e1640_70%)] shadow-[0_0_28px_rgba(46,91,255,.25)]'
 
@@ -22,12 +34,21 @@ function judeStatus() {
 export function Games() {
   const [menu, setMenu] = useState(false)
   const [game, setGame] = useState<'deny' | 'jude' | 'tour' | null>(null)
+  const [fresh, setFresh] = useState(hasNewGame)
   const [version, setVersion] = useState(0) // redessine les vignettes après une partie
   const festive = useFestive() // bonnets de Noël en décembre
 
   const play = (g: 'deny' | 'jude' | 'tour') => {
     setMenu(false)
     setGame(g)
+    if (g === NEWEST && fresh) {
+      setFresh(false)
+      try {
+        localStorage.setItem(SEEN_KEY, NEWEST)
+      } catch {
+        // stockage indisponible
+      }
+    }
   }
   const close = () => {
     setGame(null)
@@ -49,7 +70,7 @@ export function Games() {
           <GameRow title="Jude" subtitle={judeStatus()} onClick={() => play('jude')}>
             <JudeThumb key={version} className="h-11 w-11" festive={festive} />
           </GameRow>
-          <GameRow title="La tour" subtitle={readTowerBest() > 0 ? `Record : ${meters(readTowerBest())}` : 'Empile les peluches le plus haut possible'} onClick={() => play('tour')}>
+          <GameRow title="La tour" subtitle={readTowerBest() > 0 ? `Record : ${meters(readTowerBest())}` : 'Empile les peluches le plus haut possible'} onClick={() => play('tour')} fresh={fresh}>
             <TowerThumb className="h-12 w-12" />
           </GameRow>
         </div>
@@ -63,13 +84,13 @@ export function Games() {
 
   return (
     <div>
-      <Tile icon={<DenyLogo className="h-9" festive={festive} />} label="Jeux" onClick={() => setMenu(true)} />
+      <Tile icon={<DenyLogo className="h-9" festive={festive} />} label="Jeux" badge={fresh} onClick={() => setMenu(true)} />
       {overlays}
     </div>
   )
 }
 
-function GameRow({ title, subtitle, onClick, children }: { title: string; subtitle: string; onClick: () => void; children: ReactNode }) {
+function GameRow({ title, subtitle, onClick, fresh = false, children }: { title: string; subtitle: string; onClick: () => void; fresh?: boolean; children: ReactNode }) {
   return (
     <button
       type="button"
@@ -78,7 +99,10 @@ function GameRow({ title, subtitle, onClick, children }: { title: string; subtit
     >
       <span className={`${MEDAL} h-14 w-14`}>{children}</span>
       <span>
-        <span className="block font-display text-xl leading-tight">{title}</span>
+        <span className="flex items-center gap-2 font-display text-xl leading-tight">
+          {title}
+          {fresh && <span className="rounded-full bg-gold/15 px-2 py-0.5 font-sans text-[0.68rem] font-medium text-gold ring-1 ring-gold/45">Nouveau</span>}
+        </span>
         <span className="block text-sm text-mist tabular-nums">{subtitle}</span>
       </span>
     </button>
