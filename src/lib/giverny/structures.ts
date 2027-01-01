@@ -69,6 +69,10 @@ export interface StructureOptions {
   arches: { zs: number[]; rx: number; h: number }
   /** autres arbres : pied, hauteur du tronc, épaisseur, et envergure des branches */
   trees: { x: number; z: number; h: number; r: number; spread: number }[]
+  /** petites clôtures en arceaux le long des massifs : lignes [x, z de départ, z de fin] */
+  fences: [number, number, number][]
+  /** muret de pierre et sa grille : suites de points [x, z] */
+  walls: [number, number][][]
 }
 
 export function buildStructures(scene: THREE.Scene, o: StructureOptions) {
@@ -122,7 +126,9 @@ export function buildStructures(scene: THREE.Scene, o: StructureOptions) {
     for (let i = 0; i < nArch; i++) {
       const z = z0 - (0.06 + (i / (nArch - 1)) * 0.88) * L
       const y = deckY(z)
-      add(beam(V(bx + side * 1.02, y - 0.1, z), V(bx + side * 1.02, y + 2.62, z), 0.09), GREEN, 0.04)
+      add(beam(V(bx + side * 1.02, y - 0.24, z), V(bx + side * 1.02, y + 2.62, z), 0.09), GREEN, 0.04)
+      // traverse sous le tablier : c'est elle qui porte les poteaux, plus larges que le pont
+      if (side === 1) add(beam(V(bx - 1.1, y - 0.17, z), V(bx + 1.1, y - 0.17, z), 0.1), GREEN_DARK, 0.03)
       if (side === 1) add(beam(V(bx - 1.12, y + 2.58, z), V(bx + 1.12, y + 2.58, z), 0.08), GREEN, 0.03)
     }
     along((za, zb) => add(beam(V(bx + side * 1.02, deckY(za) + 2.58, za), V(bx + side * 1.02, deckY(zb) + 2.58, zb), 0.07), GREEN, 0.02))
@@ -135,6 +141,10 @@ export function buildStructures(scene: THREE.Scene, o: StructureOptions) {
   // marches à chaque bout, pour monter sur le tablier
   for (const [zEnd, dir] of [[z0, 1], [z1, -1]] as const) {
     const top = deckY(zEnd)
+    // contremarche : on ne voit pas l'herbe sous la première planche
+    const face = new THREE.BoxGeometry(1.72, top - 0.02, 0.06)
+    face.translate(bx, (top - 0.02) / 2, zEnd + dir * 0.01)
+    add(face, GREEN_DARK, 0.04)
     for (let s = 0; s < 2; s++) {
       const h = top * (1 - (s + 1) / 3)
       const g = new THREE.BoxGeometry(1.7, Math.max(h, 0.05), 0.3)
@@ -182,6 +192,47 @@ export function buildStructures(scene: THREE.Scene, o: StructureOptions) {
         const [x1, y1] = hoop(((i + 1) / 18) * Math.PI)
         add(limb(V(x0, y0, z + dz), V(x1, y1, z + dz), 0.028, 0.028, 5), GREEN_DARK, 0.03)
       }
+  // ================= Muret de pierre et grille verte, le long de la route =================
+  for (const run of o.walls) {
+    for (let i = 0; i < run.length - 1; i++) {
+      const a = V(run[i][0], 0, run[i][1])
+      const b = V(run[i + 1][0], 0, run[i + 1][1])
+      const d = b.clone().sub(a)
+      const len = d.length()
+      d.normalize()
+      const at = (y: number, w: number, h: number, hex: string, extra = 0.06) => {
+        const e = d.clone().multiplyScalar(extra)
+        add(beam(a.clone().sub(e).setY(y), b.clone().add(e).setY(y), w, h), hex, 0.05)
+      }
+      at(0.4, 0.26, 0.84, '#bdb3a2')
+      at(0.85, 0.36, 0.08, '#d6cdbb')
+      for (const y of [1.05, 1.95]) at(y, 0.035, 0.045, GREEN_DARK, 0.02)
+      const n = Math.max(1, Math.round(len / 0.17))
+      for (let k = 0; k < n; k++) {
+        const p = a.clone().lerp(b, k / n)
+        add(beam(V(p.x, 0.86, p.z), V(p.x, 2.08, p.z), 0.022), GREEN_DARK, 0.02)
+      }
+      if (i % 6 === 0) {
+        // pilier de pierre
+        add(beam(V(a.x, 0, a.z), V(a.x, 2.15, a.z), 0.36), '#c8bfae', 0.04)
+        add(beam(V(a.x, 2.15, a.z), V(a.x, 2.25, a.z), 0.46), '#d6cdbb', 0.04)
+      }
+    }
+  }
+  // ================= Petites clôtures en arceaux des plates-bandes =================
+  for (const [x, za, zb] of o.fences) {
+    const n = Math.round((zb - za) / 0.5)
+    const step = (zb - za) / n
+    for (let i = 0; i < n; i++) {
+      const c = za + (i + 0.5) * step
+      // chaque arceau chevauche un peu le suivant, comme les bordures de jardin
+      const g = new THREE.TorusGeometry(step * 0.56, 0.011, 4, 8, Math.PI)
+      g.scale(1, 1.15, 1)
+      g.rotateY(Math.PI / 2)
+      g.translate(x, 0, c)
+      add(g, GREEN_DARK, 0.03)
+    }
+  }
   // ================= Troncs des autres arbres =================
   for (const t of o.trees) {
     const lean = (r() - 0.5) * 0.25 * t.h * 0.3

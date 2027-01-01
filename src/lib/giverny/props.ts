@@ -1,7 +1,7 @@
 import * as THREE from 'three'
 
 // Petits détails posés dans le jardin : un banc vert face au bassin avec un chapeau de paille,
-// un arrosoir au bord de l'allée, la barque verte de Monet amarrée près de la berge.
+// un arrosoir sur la terrasse, près des géraniums, la barque verte de Monet amarrée près de la berge.
 // (Le chevalet est dans l'atelier, à l'intérieur de la maison.)
 
 type Spot = { x: number; z: number; rot?: number }
@@ -36,7 +36,8 @@ export function buildProps(scene: THREE.Scene, green: THREE.Material, at: { benc
   const beam = (a: THREE.Vector3, b: THREE.Vector3, t: number, m: THREE.Material, parent: THREE.Object3D) => {
     const me = mesh(new THREE.BoxGeometry(t, t, a.distanceTo(b)), m, parent)
     me.position.copy(a).lerp(b, 0.5)
-    me.lookAt(b)
+    // orientation dans le repère de l'objet (lookAt viserait un point du monde, et la pièce partirait de travers)
+    me.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), b.clone().sub(a).normalize())
     return me
   }
   const cyl = (rt: number, rb: number, h: number, x: number, y: number, z: number, m: THREE.Material, parent: THREE.Object3D, seg = 20) => {
@@ -59,7 +60,7 @@ export function buildProps(scene: THREE.Scene, green: THREE.Material, at: { benc
     box(0.06, 0.05, 0.5, lx, 0.68, 0.02, green, bench)
   }
   const hat = new THREE.Group()
-  hat.position.set(0.42, 0.475, 0.02)
+  hat.position.set(0.42, 0.475, -0.05)
   hat.rotation.set(0.06, 0.8, -0.04)
   bench.add(hat)
   cyl(0.24, 0.25, 0.014, 0, 0.007, 0, mats.straw, hat, 32) // bord
@@ -68,7 +69,7 @@ export function buildProps(scene: THREE.Scene, green: THREE.Material, at: { benc
   const knot = box(0.06, 0.035, 0.02, 0.0, 0.032, 0.135, mats.ribbon, hat)
   knot.rotation.z = 0.4
 
-  // ---------- l'arrosoir en zinc, oublié au bord de l'allée ----------
+  // ---------- l'arrosoir en zinc, posé sur la terrasse ----------
   const can = new THREE.Group()
   can.position.set(at.can.x, 0, at.can.z)
   can.rotation.y = at.can.rot ?? -0.9
@@ -100,22 +101,33 @@ export function buildProps(scene: THREE.Scene, green: THREE.Material, at: { benc
     sh.quadraticCurveTo(-L / 2 + 0.15, -W / 2, -L / 2, 0)
     return sh
   }
-  const hullGeo = new THREE.ExtrudeGeometry(outline(2.6, 0.95), { depth: 0.32, bevelEnabled: true, bevelSize: 0.04, bevelThickness: 0.04, bevelSegments: 2 })
+  // coque creuse : un bordé qui fait le tour, un fond au-dessus de l'eau, deux bancs
+  const shell = outline(2.6, 0.95)
+  shell.holes.push(new THREE.Path(outline(2.42, 0.79).getPoints(10).reverse()))
+  const hullGeo = new THREE.ExtrudeGeometry(shell, { depth: 0.34, bevelEnabled: false, curveSegments: 14 })
   hullGeo.rotateX(-Math.PI / 2)
-  mesh(hullGeo, mats.hull, boat).position.y = -0.12
-  const floorGeo = new THREE.ShapeGeometry(outline(2.4, 0.8))
+  mesh(hullGeo, mats.hull, boat).position.y = -0.08
+  const floorGeo = new THREE.ShapeGeometry(outline(2.5, 0.87), 14)
   floorGeo.rotateX(-Math.PI / 2)
-  mesh(floorGeo, mats.hullIn, boat).position.y = 0.245
-  box(0.08, 0.04, 0.84, -0.45, 0.27, 0, mats.woodLight, boat) // bancs
-  box(0.08, 0.04, 0.84, 0.5, 0.27, 0, mats.woodLight, boat)
+  mesh(floorGeo, mats.hullIn, boat).position.y = 0.07
+  const gunwale = outline(2.66, 1.01)
+  gunwale.holes.push(new THREE.Path(outline(2.4, 0.77).getPoints(10).reverse()))
+  const gunGeo = new THREE.ExtrudeGeometry(gunwale, { depth: 0.025, bevelEnabled: false, curveSegments: 14 })
+  gunGeo.rotateX(-Math.PI / 2)
+  mesh(gunGeo, mats.woodLight, boat).position.y = 0.26 // plat-bord en bois clair
+  for (const bx of [-0.5, 0.45]) box(0.2, 0.03, 0.82, bx, 0.21, 0, mats.woodLight, boat) // bancs
   const oar = (side: number) => {
-    const o = beam(V(-0.7, 0.29, side * 0.3), V(0.55, 0.3, side * 0.36), 0.03, mats.woodLight, boat)
-    box(0.32, 0.012, 0.11, 0.62, 0.3, side * 0.37, mats.woodLight, boat)
+    const o = beam(V(-0.75, 0.24, side * 0.16), V(0.62, 0.24, side * 0.24), 0.028, mats.wood, boat)
+    const blade = box(0.34, 0.014, 0.1, 0.78, 0.24, side * 0.249, mats.wood, boat)
+    blade.rotation.y = -side * 0.058
     return o
   }
   oar(1)
   oar(-1)
-  beam(V(-1.3, 0.25, 0), V(-2.1, 0.05, 0.4), 0.012, mats.hullIn, boat) // l'amarre vers la berge
+  // l'amarre, nouée à un piquet planté sur la berge
+  beam(V(-1.28, 0.27, 0), V(-2.25, 0.42, 0.3), 0.014, mats.hullIn, boat)
+  cyl(0.035, 0.045, 0.75, -2.25, 0.2, 0.3, mats.wood, boat, 10)
+  cyl(0.05, 0.05, 0.05, -2.25, 0.42, 0.3, mats.hullIn, boat, 10)
 
   return {
     update(t: number) {
