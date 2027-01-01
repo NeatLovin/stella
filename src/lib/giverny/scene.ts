@@ -2,6 +2,7 @@
 // nymphéas, massifs) est fait de milliers de touches de pinceau. On s'y promène le long de l'allée.
 // Prototype : bassin, pont, saules, massifs, balade guidée.
 
+import type { EggId } from './eggIds'
 import * as THREE from 'three'
 import { buildProps } from './props'
 import { createLife } from './life'
@@ -17,7 +18,7 @@ import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js'
 import { buildInterior, FLOOR_Y } from './interior'
 import { createBrushAtlas, type BrushId } from './brushes'
 
-export type GardenSpot = 'note' | null
+export type GardenSpot = 'note' | EggId | null
 
 export type GivernyHandle = {
   stop: () => void
@@ -34,6 +35,8 @@ export type GivernyHandle = {
   setMood: (id: MoodId) => void
   /** se replacer dans l'entrée, face à la porte ouverte sur le jardin */
   goToEntrance: () => void
+  /** une surprise de la maison se réveille */
+  playEgg: (id: EggId) => void
 }
 
 /** Les fleurs de « Nos fleurs », cachées dans le jardin */
@@ -2047,7 +2050,7 @@ export function startGiverny(
     doorT += (doorTo - doorT) * (1 - Math.exp(-dt * 4))
     interior.setDoor(doorT)
     for (const { pivot, side } of outerLeaves) pivot.rotation.y = side * doorT * 1.6
-    const spot: GardenSpot = interior.atNote(pos.x, pos.z) ? 'note' : null
+    const spot: GardenSpot = interior.atNote(pos.x, pos.z) ? 'note' : pos.z > HOUSE.z ? interior.eggAt(pos.x, pos.z, yaw) : null
     if (spot !== lastSpot) {
       lastSpot = spot
       opts.onSpot?.(spot)
@@ -2058,6 +2061,7 @@ export function startGiverny(
     waterMat.uniforms.uTime.value = t
     ;(sky.material as THREE.ShaderMaterial).uniforms.uTime.value = t
     sky.position.copy(camera.position)
+    if (pos.z > HOUSE.z - 8) interior.update(t, dt, pos.x, pos.z)
     life.update(t, (canvas.clientHeight || 1) * renderer.getPixelRatio())
     props.update(t)
     if (moods.update(dt)) applyMood()
@@ -2099,6 +2103,7 @@ export function startGiverny(
   again()
   // Accès de test (build démo uniquement) : se placer à un endroit précis de la balade
   if (import.meta.env.VITE_DEMO) {
+    ;(window as unknown as { __gvFree?: (x: number, z: number) => boolean }).__gvFree = interior.free
     ;(window as unknown as { __gvAt?: (x: number, z: number, y: number, p: number, h?: number) => void }).__gvAt = (x, z, y, p, h = 0) => {
       flyY = h
       auto = false
@@ -2152,6 +2157,7 @@ export function startGiverny(
     setPaintings: (urls) => interior.setPaintings(urls),
     setMood: (id) => moods.set(id),
     goToEntrance,
+    playEgg: (id) => interior.playEgg(id),
     setStick: (x, y) => {
       stick.x = x
       stick.y = y

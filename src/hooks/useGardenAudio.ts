@@ -24,6 +24,7 @@ export function useGardenAudio() {
   const mutedRef = useRef(false)
   const volRef = useRef(volume)
   const fade = useRef(0)
+  const ducked = useRef(0)
 
   // monte doucement jusqu'au volume choisi
   const fadeIn = useCallback((a: HTMLAudioElement) => {
@@ -102,6 +103,19 @@ export function useGardenAudio() {
     }
   }, [])
 
+  /** baisse la musique le temps d'un autre son, puis remonte doucement */
+  const duck = useCallback(
+    (ms: number) => {
+      const a = audio.current
+      if (!a || a.paused) return
+      cancelAnimationFrame(fade.current)
+      window.clearTimeout(ducked.current)
+      a.volume = volRef.current * 0.12
+      ducked.current = window.setTimeout(() => audio.current === a && fadeIn(a), ms)
+    },
+    [fadeIn],
+  )
+
   // son allumé par défaut : l'icône ne montre « coupé » que si on l'a coupé soi-même
-  return { available, muted, start: tryPlay, toggle, volume, setVolume }
+  return { available, muted, start: tryPlay, toggle, volume, setVolume, duck }
 }

@@ -1,6 +1,9 @@
 import * as THREE from 'three'
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 import { loadImage, monetize } from '../monetize'
+import { buildDecor } from './decor'
+import { buildEggs } from './eggs'
+import type { EggId } from './eggIds'
 
 // L'intérieur de la maison de Monet, au rez-de-chaussée, dans le même repère que la maison du jardin
 // (façade en z = 26,5, fond en z = 34,5, de x = -16 à x = 16). D'ouest en est, comme dans la vraie maison :
@@ -700,7 +703,7 @@ export function buildInterior() {
     box(0.55, 0.45, 0.55, -14.2, 0.24, 28.3, M.leather)
     box(0.12, 0.5, 0.55, -13.95, 0.7, 28.3, M.leather)
     // grand coffre et chevalet portant un tableau en cours
-    box(1.2, 0.55, 0.5, -10.4, 0.28, BACK - 0.3, M.darkWood, true)
+    box(1.5, 0.55, 0.5, -10.4, 0.28, BACK - 0.3, M.darkWood, true)
     for (const dx of [-0.3, 0.3]) box(0.05, 1.8, 0.05, -10.6 + dx, 0.9, 28.4, M.wood).rotation.z = dx * 0.25
     box(0.05, 1.9, 0.05, -10.6, 0.95, 28.6, M.wood).rotation.x = -0.25
     painting(0.75, 0.55, -10.6, 1.25, 28.36, '+z', k++, M.wood)
@@ -914,7 +917,7 @@ export function buildInterior() {
     // grande table de bois, ses chaises, la vaisselle bleue et blanche
     box(2.0, 0.07, 1.0, cx, 0.8, 30.2, M.wood, true)
     for (const [dx, dz] of [[-0.9, -0.42], [0.9, -0.42], [-0.9, 0.42], [0.9, 0.42]]) box(0.08, 0.78, 0.08, cx + dx, 0.39, 30.2 + dz, M.darkWood)
-    for (let i = 0; i < 5; i++) cyl(0.08 + (i % 2) * 0.03, 0.06, 0.18, cx - 0.7 + i * 0.35, 0.93, 30.2, i % 2 ? M.copper : M.porcelain, 12)
+    for (let i = 0; i < 3; i++) cyl(0.08 + (i % 2) * 0.03, 0.06, 0.18, cx - 0.62 + i * 0.27, 0.93, 30.16, i % 2 ? M.copper : M.porcelain, 12)
     for (const [dx, dz] of [[-0.55, 0.75], [0.55, 0.75], [-0.55, -0.75], [0.55, -0.75]]) {
       box(0.42, 0.05, 0.42, cx + dx, 0.46, 30.2 + dz, M.wood)
       box(0.42, 0.55, 0.05, cx + dx, 0.75, 30.2 + dz + Math.sign(dz) * 0.2, M.wood)
@@ -927,6 +930,78 @@ export function buildInterior() {
         plate.rotation.z = Math.PI / 2
       }
   }
+
+  // ================= la vie dans la maison, puis les surprises =================
+  const decor = buildDecor({
+    box,
+    cyl,
+    add: (g, m, x, y, z) => {
+      geos.push(g)
+      const mesh = new THREE.Mesh(g, m)
+      mesh.position.set(x, y, z)
+      scene.add(mesh)
+      return mesh
+    },
+    lam,
+    block: (x0, z0, x1, z1) => solid.push([x0, z0, x1, z1]),
+    M,
+    at: { FRONT, BACK, LEFT, RIGHT, CEIL, PARTS, WINDOWS: WINDOWS_X, DOOR_Z, DOOR_W },
+  })
+  solid.push([-4.95, 27.2, P_HALL, 28.7]) // le bureau et sa chaise
+  solid.push([P_HALL, 33.55, -2.8, BACK]) // le coin de Jude
+  solid.push([P_DINING, 26.8, 4.5, 28.1]) // le socle du bolide
+  const eggs = buildEggs(scene, lam)
+
+  // ---------- ombres douces sous les meubles, et soleil des fenêtres posé sur le sol ----------
+  const soft = (draw: (g: CanvasRenderingContext2D) => void) => {
+    const c = document.createElement('canvas')
+    c.width = c.height = 64
+    draw(c.getContext('2d')!)
+    const t = new THREE.CanvasTexture(c)
+    t.colorSpace = THREE.SRGBColorSpace
+    texs.push(t)
+    return t
+  }
+  const flatOn = (w: number, d: number, x: number, z: number, y: number, m: THREE.Material) => {
+    const g = new THREE.PlaneGeometry(w, d)
+    g.rotateX(-Math.PI / 2)
+    geos.push(g)
+    const mesh = new THREE.Mesh(g, m)
+    mesh.position.set(x, y, z)
+    scene.add(mesh)
+  }
+  const shadowMat = new THREE.MeshBasicMaterial({
+    transparent: true,
+    depthWrite: false,
+    opacity: 0.5,
+    map: soft((g) => {
+      // rectangle aux bords fondus
+      const im = g.createImageData(64, 64)
+      for (let i = 0; i < 64 * 64; i++) {
+        const u = Math.min(i % 64, 63 - (i % 64)) / 16
+        const v = Math.min(Math.floor(i / 64), 63 - Math.floor(i / 64)) / 16
+        const a = THREE.MathUtils.smoothstep(u, 0, 1) * THREE.MathUtils.smoothstep(v, 0, 1)
+        im.data.set([24, 12, 14, a * 255], i * 4)
+      }
+      g.putImageData(im, 0, 0)
+    }),
+  })
+  for (const [x0, z0, x1, z1] of solid) flatOn(x1 - x0 + 0.1, z1 - z0 + 0.1, (x0 + x1) / 2, (z0 + z1) / 2, 0.026, shadowMat)
+  const sunMat = new THREE.MeshBasicMaterial({
+    transparent: true,
+    depthWrite: false,
+    blending: THREE.AdditiveBlending,
+    opacity: 0.3,
+    map: soft((g) => {
+      // quatre carreaux de lumière, un peu penchés comme un soleil d'après-midi
+      g.filter = 'blur(1.5px)'
+      g.fillStyle = '#ffffff'
+      g.transform(1, 0, -0.3, 1, 16, 0)
+      for (const x of [3, 25]) for (const y of [4, 24, 44]) g.fillRect(x, y, 19, 17)
+    }),
+  })
+  for (const wx of WINDOWS_X) flatOn(1.7, 2.3, wx + 0.1, FRONT + 1.75, 0.03, sunMat)
+  mats.push(shadowMat, sunMat)
 
   // ---------- nos photos repeintes à la Monet, à la place des tableaux (et des estampes s'il en reste) ----------
   let cancelled = false
@@ -1006,6 +1081,24 @@ export function buildInterior() {
     spawn: { x: 0, z: FRONT + 2.4, yaw: Math.PI },
     /** près du petit mot collé à côté de la porte */
     atNote: (x: number, z: number) => Math.abs(x - 0.9) < 1.4 && z > FRONT && z < FRONT + 1.6,
+    /** la surprise qu'on a devant les yeux, s'il y en a une */
+    eggAt: (x: number, z: number, yaw: number): EggId | null => {
+      let best: EggId | null = null
+      let bd = 2.1
+      for (const e of eggs.spots) {
+        const dx = e.x - x
+        const dz = e.z - z
+        const d = Math.hypot(dx, dz)
+        // pas à travers une cloison
+        if (d < bd && (dx * Math.sin(yaw) + dz * Math.cos(yaw)) / (d || 1) > 0.55 && !PARTS.some((p) => (p - x) * (p - e.x) < 0)) {
+          bd = d
+          best = e.id
+        }
+      }
+      return best
+    },
+    playEgg: (id: EggId) => eggs.trigger(id),
+    update: (t: number, dt: number, x: number, z: number) => eggs.update(t, dt, x, z),
     /** ouverture de la porte d'entrée : 0 fermée, 1 grande ouverte */
     /** l'heure dehors : couleur de la lumière par les vitres, et pièces éclairées à la lampe la nuit */
     setLight: (tint: THREE.Vector3, night: number) => {
@@ -1016,6 +1109,9 @@ export function buildInterior() {
       lights[0].intensity = 1.55 - 0.45 * night
       lights[0].color.setRGB(1, 1 - 0.14 * night, 1 - 0.36 * night)
       lights[1].intensity = 1.4 * (1 - 0.85 * night)
+      decor.setNight(night)
+      sunMat.color.setRGB(tint.x, tint.y * 0.92, tint.z * 0.78)
+      sunMat.opacity = 0.3 * (1 - 0.6 * night)
     },
     setDoor: (t: number) => {
       doorT = t
@@ -1023,6 +1119,7 @@ export function buildInterior() {
     },
     dispose: () => {
       cancelled = true
+      eggs.dispose()
       geos.forEach((g) => g.dispose())
       mats.forEach((m) => m.dispose())
       texs.forEach((t) => t.dispose())

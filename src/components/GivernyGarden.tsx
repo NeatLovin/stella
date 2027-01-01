@@ -4,6 +4,8 @@ import { createPortal } from 'react-dom'
 import { useSettings } from '../context'
 import { useDialog } from '../hooks/useDialog'
 import { useGardenAudio } from '../hooks/useGardenAudio'
+import { EGGS, foundEgg, readEggs, type EggId } from '../lib/giverny/eggIds'
+import { playEgg } from '../lib/giverny/houseSounds'
 import { useSpotifyLoop } from '../hooks/useSpotifyLoop'
 import { api } from '../lib/api'
 import { FLOWERS, isBloomed, isSecretDate, type FlowerId } from '../lib/flowers'
@@ -170,6 +172,24 @@ function Garden({ onClose }: { onClose: () => void }) {
   const file = useGardenAudio()
   const spotify = useSpotifyLoop(GARDEN_TRACK, file.available === false)
   const music = file.available ? file : spotify
+  // Surprises cachées dans la maison : l'objet réagit, un petit mot s'affiche
+  const [eggs, setEggs] = useState(readEggs)
+  const [eggSaid, setEggSaid] = useState<{ id: EggId; n: number } | null>(null)
+  const egg = spot && spot !== 'note' ? spot : null
+  const touchEgg = () => {
+    if (!egg) return
+    garden.current?.playEgg(egg)
+    setEggs(foundEgg(egg))
+    setEggSaid((s) => ({ id: egg, n: (s?.n ?? 0) + 1 }))
+    if (music.muted) return
+    file.duck(egg === 'vinyle' ? 8000 : egg === 'bolide' ? 2800 : 1300)
+    playEgg(egg)
+  }
+  useEffect(() => {
+    if (!eggSaid) return
+    const t = window.setTimeout(() => setEggSaid(null), 5200)
+    return () => clearTimeout(t)
+  }, [eggSaid])
   // Fleurs cachées dans le jardin : la plus proche, et celle qu'on a ouverte
   const [near, setNear] = useState<FlowerId | null>(null)
   const [openFlower, setOpenFlower] = useState<FlowerId | null>(null)
@@ -239,8 +259,8 @@ function Garden({ onClose }: { onClose: () => void }) {
   useEffect(() => {
     if (ready && photoUrls?.length) garden.current?.setPaintings(photoUrls)
   }, [ready, photoUrls])
-  const keysRef = useRef({ changeMood, openIt, enter, toggle: music.toggle, phase, toggleFlowers, showFlowers, spot, openNote, showNote })
-  keysRef.current = { changeMood, openIt, enter, toggle: music.toggle, phase, toggleFlowers, showFlowers, spot, openNote, showNote }
+  const keysRef = useRef({ touchEgg, changeMood, openIt, enter, toggle: music.toggle, phase, toggleFlowers, showFlowers, spot, openNote, showNote })
+  keysRef.current = { touchEgg, changeMood, openIt, enter, toggle: music.toggle, phase, toggleFlowers, showFlowers, spot, openNote, showNote }
   useEffect(() => {
     // ordinateur : E ou Entrée pour sortir de la maison, puis pour ouvrir la fleur devant soi ; M pour la musique
     const onKey = (e: KeyboardEvent) => {
@@ -253,6 +273,7 @@ function Garden({ onClose }: { onClose: () => void }) {
       if (k.phase === 'door') k.enter()
       else if (k.phase === 'garden' && !k.showNote) {
         if (k.spot === 'note') k.openNote(true)
+        else if (k.spot) k.touchEgg()
         else k.openIt()
       }
     }
@@ -471,6 +492,41 @@ function Garden({ onClose }: { onClose: () => void }) {
               <span className="font-display text-lg italic">✉ Relire mon mot</span>
               <span className="ml-2 text-xs text-mist">{desktop ? '· E' : '· toucher'}</span>
             </button>
+          </motion.div>
+        )}
+      </AnimatePresence>
+      <AnimatePresence>
+        {phase === 'garden' && egg && !eggSaid && !nearFlower && !showNote && !showFlowers && (
+          <motion.div
+            key="egg"
+            className="pointer-events-none absolute inset-x-0 bottom-[calc(max(1.25rem,env(safe-area-inset-bottom))+9rem)] lg:bottom-12 z-20 flex justify-center px-6"
+            initial={{ opacity: 0, y: 10 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: 10 }}
+          >
+            <button
+              type="button"
+              onClick={touchEgg}
+              className="pointer-events-auto rounded-full bg-night/55 px-5 py-3 text-starlight shadow-[0_0_30px_rgba(46,91,255,.45)] ring-1 ring-electric/50 backdrop-blur"
+            >
+              <span className="font-display text-lg italic">✦ Regarder de plus près</span>
+              <span className="ml-2 text-xs text-mist">{desktop ? '· E' : '· toucher'}</span>
+            </button>
+          </motion.div>
+        )}
+        {phase === 'garden' && eggSaid && (
+          <motion.div
+            key={`said-${eggSaid.n}`}
+            role="status"
+            className="pointer-events-none absolute inset-x-0 bottom-[calc(max(1.25rem,env(safe-area-inset-bottom))+9rem)] lg:bottom-12 z-20 flex justify-center px-6"
+            initial={{ opacity: 0, y: 10 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: 10 }}
+          >
+            <div className="max-w-md rounded-3xl bg-night/70 px-5 py-3 text-center text-starlight ring-1 ring-electric/50 backdrop-blur">
+              <p className="font-display text-lg italic">{EGGS.find((e) => e.id === eggSaid.id)?.text}</p>
+              <p className="mt-1 text-xs text-mist">{eggs.length === EGGS.length ? '✦ Tu as trouvé toutes les surprises de la maison' : `✦ ${eggs.length} surprise${eggs.length > 1 ? 's' : ''} sur ${EGGS.length}`}</p>
+            </div>
           </motion.div>
         )}
       </AnimatePresence>
